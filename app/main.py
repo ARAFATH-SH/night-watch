@@ -6,13 +6,15 @@ import json
 import logging
 import sys
 import time
-from typing import Any
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
 
+from app.rules import compiler
 from app.sequencer import handle_event
 from app.session import store
 from app.validation import ValidationError, validate_event
@@ -62,7 +64,20 @@ def _log_request(raw: bytes, status: int, body: bytes, started: float, event: di
     }, default=str))
 
 
-app = FastAPI(title="Night Watch", version="0.1.0", description=DESCRIPTION)
+log = logging.getLogger("nightwatch.main")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Warm up BEFORE the first request: the LLM client libraries take seconds (tens of seconds on a cold
+    # container) to import, and that import is synchronous, so done lazily inside the first compile it blocks
+    # the event loop past the 8 s limit (the compile timeout cannot fire while the loop is blocked).
+    compiler.warm_up()
+    log.info("LLM chain: %s", compiler.llm_description())
+    yield
+
+
+app = FastAPI(title="Night Watch", version="0.1.0", description=DESCRIPTION, lifespan=lifespan)
 
 _REQUEST_BODY = {
     "required": True,

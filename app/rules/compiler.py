@@ -185,6 +185,16 @@ async def call_llm(text: str, want: list[str]) -> str:
 llm: LLMFn = call_llm
 
 
+def warm_up() -> None:
+    """Load the rule cache and build the LLM chain (importing the provider libraries) once, at startup."""
+    _load_disk()
+    llm_layer.system_prompt()
+    if llm_layer.configured():
+        llm_layer.get_chain()
+    else:
+        log.warning("no LLM configured: every ruleset with an uncached enabled rule will get 422")
+
+
 # ---------------------------------------------------------------- cache
 
 _memory: dict[str, dict[str, Any]] = {}
