@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: night-watch
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    branch: Arafath
+    plan: starter          # not free: free instances sleep and lose in-memory state
+    numInstances: 1        # state is in memory: exactly one instance, one uvicorn worker (see Dockerfile)
+    healthCheckPath: /health
+    autoDeploy: false      # a redeploy wipes every night in progress
+    envVars:
+      - key: LLM_PROVIDER
+        value: openrouter,groq
+      - key: LLM_MODEL
+        value: anthropic/claude-haiku-4.5
+      - key: OPENROUTER_MODEL
+        value: anthropic/claude-haiku-4.5
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: COMPILE_TIMEOUT_S
+        value: "6"
+      - key: OPENROUTER_API_KEY
+        sync: false        # prompted in the dashboard; never committed
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

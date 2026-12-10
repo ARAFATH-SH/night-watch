@@ -70,6 +70,12 @@ Single replica, single worker (`railway.json`, `Dockerfile`). Health check: `GET
 variables (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_PROVIDER`, ...). Missing keys never stop the
 service from starting; rules that need an LLM would then fail to compile (422).
 
+## Deploy (Render)
+
+`render.yaml` is a Blueprint: Render dashboard -> New -> Blueprint -> pick this repo. It builds the `Dockerfile`
+(one uvicorn worker on `$PORT`), one paid instance (free ones sleep), health check `/health`, auto-deploy off. Enter the
+three API keys when prompted. Use ONE host per night: Railway and Render keep separate in-memory state.
+
 ## Test frontend (Next.js)
 
 `frontend/` is a small Next.js + React console for poking the API by hand (not part of the graded service).
