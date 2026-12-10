@@ -348,10 +348,10 @@ def test_invalid_session_start_leaves_session_unknown():
 
 
 def test_unknown_extra_fields_ignored_everywhere(started):
-    for etype in BODIES:
+    for n, etype in enumerate(sorted(BODIES)):
         if etype == "SESSION_START":
             continue
-        ev = make(etype)
+        ev = make(etype, seq=10 + n)
         ev["surprise"] = {"a": [1, 2]}
         assert post(ev).status_code == 200, etype
 

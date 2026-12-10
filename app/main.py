@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
-from app.session import store
+from app.session import handle_event, store
 from app.validation import ValidationError, validate_event
 from app.schemas import (
     EVENT_MODELS, TRANSFER_EXAMPLE, DecisionResponse, ErrorResponse, HealthResponse,
@@ -27,10 +27,6 @@ response synchronously.
 """
 
 app = FastAPI(title="Night Watch", version="0.1.0", description=DESCRIPTION)
-
-STUB_RESPONSE: dict[str, Any] = {
-    "decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": [],
-}
 
 _REQUEST_BODY = {
     "required": True,
@@ -70,9 +66,8 @@ async def decide(request: Request) -> JSONResponse:
     except ValidationError as exc:
         status = 409 if exc.code in ("PAYLOAD_MISMATCH", "STALE_SEQ") else 400
         return JSONResponse({"error": exc.code}, status_code=status)
-    if event["type"] == "SESSION_START":  # the only state change so far; sequencer/pipeline come later
-        store.start(event["session_id"], event["config"])
-    return JSONResponse(STUB_RESPONSE)
+    status, body = await handle_event(store, event)
+    return JSONResponse(body, status_code=status)
 
 
 @app.exception_handler(RequestValidationError)
