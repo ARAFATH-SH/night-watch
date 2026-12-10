@@ -120,3 +120,7 @@ def table() -> list[tuple[str, str]]:
     rows += list(BUILTIN.items())
     rows += [(f"f.{k}", v) for k, v in FEATURES.items()]
     return rows
+
+
+ALL_KEYWORDS = frozenset(kw for kw, _ in table())
+MEANING = dict(table())
