@@ -1,6 +1,11 @@
 """FastAPI app: routes and exception handlers."""
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
+import sys
+import time
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -26,6 +31,36 @@ response synchronously.
 * `POST /decide` - one event in, one decision out (within 8 s). Errors use our own codes
   (`400`, `409`, `422`); FastAPI's automatic validation error is never returned.
 """
+
+HARD_DEADLINE_S = 7.0  # no request may take longer (the grader's HTTP timeout is 8 s)
+
+# One JSON object per line on stdout (Railway shows stdout as logs). Logs only these fields, never event data.
+reqlog = logging.getLogger("nightwatch.request")
+if not reqlog.handlers:
+    _h = logging.StreamHandler(sys.stdout)
+    _h.setFormatter(logging.Formatter("%(message)s"))
+    reqlog.addHandler(_h)
+    reqlog.setLevel(logging.INFO)
+    reqlog.propagate = False
+
+
+def _log_request(raw: bytes, status: int, body: bytes, started: float, event: dict[str, Any] | None = None) -> None:
+    """Structured log line: session_id, seq, type, decision (or error code), status, latency_ms."""
+    try:
+        ev = event if event is not None else json.loads(raw)
+        ev = ev if isinstance(ev, dict) else {}
+    except Exception:
+        ev = {}
+    try:
+        out = json.loads(body)
+    except Exception:
+        out = {}
+    reqlog.info(json.dumps({
+        "session_id": ev.get("session_id"), "seq": ev.get("seq"), "type": ev.get("type"),
+        "decision": out.get("decision"), "error": out.get("error"), "status": status,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+    }, default=str))
+
 
 app = FastAPI(title="Night Watch", version="0.1.0", description=DESCRIPTION)
 
@@ -60,15 +95,25 @@ async def health() -> dict[str, str]:
         422: {"model": ErrorResponse, "description": "COMPILATION_FAILED (SESSION_START / RULES_UPDATE only)"},
     },
 )
-async def decide(request: Request) -> JSONResponse:
+async def decide(request: Request) -> Response:
+    started = time.perf_counter()
     raw = await request.body()  # raw body: we own every error code
     try:
         event = validate_event(raw, store)
     except ValidationError as exc:
         status = 409 if exc.code in ("PAYLOAD_MISMATCH", "STALE_SEQ") else 400
-        return JSONResponse({"error": exc.code}, status_code=status)
-    status, raw = await handle_event(store, event)
-    return Response(content=raw, status_code=status, media_type="application/json")  # stored bytes, verbatim
+        body = json.dumps({"error": exc.code}).encode()
+        _log_request(raw, status, body, started)
+        return Response(content=body, status_code=status, media_type="application/json")
+    task = asyncio.ensure_future(handle_event(store, event))  # not cancelled on timeout: a half-applied event is worse
+    try:
+        status, body = await asyncio.wait_for(asyncio.shield(task), HARD_DEADLINE_S)
+    except asyncio.TimeoutError:
+        body = json.dumps({"error": "TIMEOUT"}).encode()
+        _log_request(raw, 504, body, started, event)
+        return Response(content=body, status_code=504, media_type="application/json")
+    _log_request(raw, status, body, started, event)
+    return Response(content=body, status_code=status, media_type="application/json")  # stored bytes, verbatim
 
 
 @app.exception_handler(RequestValidationError)
