@@ -95,7 +95,7 @@ async def test_salary_credit_is_approved_and_credited(client):
     n = await Night(client).start()
     body = await n.money("SALARY_CREDIT", "A-1", 2500, source="ACME")
     assert_shape(body, "APPROVE", ["NONE"], balance=12500)
-    assert "facts" not in body  # never reached the rule engine
+    assert body["facts"] == {}  # never reached the rule engine: facts is {}
     assert n.bal() == 12500
 
 
@@ -133,7 +133,7 @@ async def test_other_money_out_events_debit(client, etype, extra):
     n = await Night(client).start()
     body = await n.money(etype, "A-1", 1500, **extra)
     assert_shape(body, "APPROVE", ["NONE"], balance=8500)
-    assert body["facts"] == {} and "default applies" in body["explanation"]  # reached the (stub) rule engine
+    assert body["facts"] == {} and body["explanation"].startswith("APPROVE by default (NONE)")
 
 
 async def test_transfer_debits_and_balance_after_tracks_every_event(client):

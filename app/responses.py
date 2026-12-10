@@ -12,14 +12,12 @@ def ack() -> dict[str, Any]:
 def money_response(decision: str, reason_codes: list[str], matched_rules: list[str],
                    actions: list[dict[str, str]], balance_after: int, explanation: str,
                    facts: dict[str, Any] | None = None) -> dict[str, Any]:
-    body: dict[str, Any] = {
+    """Money events. `facts` is {} for responses that never reached the rule engine (steps 1-3)."""
+    return {
         "decision": decision, "reason_codes": list(reason_codes), "matched_rules": list(matched_rules),
-        "actions": list(actions), "balance_after": balance_after,
+        "actions": list(actions), "balance_after": int(balance_after),
+        "facts": dict(facts) if facts else {}, "explanation": explanation,
     }
-    if facts is not None:  # only responses that reached the rule engine carry facts
-        body["facts"] = facts
-    body["explanation"] = explanation
-    return body
 
 
 def _facts_text(facts: dict[str, Any]) -> str:
@@ -27,28 +25,28 @@ def _facts_text(facts: dict[str, Any]) -> str:
 
 
 def explain_credit(account_id: str, amount: int) -> str:
-    return f"APPROVE: money coming in, {amount} Taka credited to {account_id}; no rules apply."
+    return f"APPROVE: money coming in, {amount} credited to {account_id}."
 
 
 def explain_frozen(account_id: str) -> str:
-    return f"DECLINE (ACCOUNT_FROZEN): account {account_id} is frozen, so money cannot go out."
+    return f"DECLINE: ACCOUNT_FROZEN (account {account_id} is frozen)."
 
 
 def explain_funds(balance: int, amount: int) -> str:
-    return f"DECLINE (INSUFFICIENT_FUNDS): available balance {balance} is lower than the amount {amount}."
+    return f"DECLINE: INSUFFICIENT_FUNDS (available {balance} < amount {amount})."
 
 
 def explain_rules(decision: str, reason_codes: list[str], matched: list[str], facts: dict[str, Any],
                   default_version: str, capacity_exceeded: bool, froze: str | None) -> str:
+    """Night 0 format: "HOLD by R-ATO-03 (ACCOUNT_TAKEOVER); facts: f.a=15, counterparty.is_new=true."""
     codes = ", ".join(reason_codes)
     if capacity_exceeded:
-        text = f"APPROVE ({codes}): the rules said HOLD but this hour's analyst capacity was used up"
-        text += f"; matched {', '.join(matched)}" if matched else ""
+        by = f" by {', '.join(matched)}" if matched else ""
+        text = f"APPROVE: HOLD_CAPACITY_EXCEEDED (the rules said HOLD{by}, but this hour's analyst capacity is used up)"
     elif matched:
         text = f"{decision} by {', '.join(matched)} ({codes})"
     else:
-        text = f"{decision} ({codes}): no rule matched, so ruleset {default_version}'s default applies"
+        text = f"{decision} by default ({codes})"
     if froze:
         text += f"; account {froze} frozen"
-    text += f"; facts: {_facts_text(facts)}." if facts else "."
-    return text
+    return text + (f"; facts: {_facts_text(facts)}." if facts else ".")
