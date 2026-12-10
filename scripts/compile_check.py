@@ -125,7 +125,7 @@ async def main() -> int:
     have_key = compiler.llm_configured()
     compiler.CACHE_PATH = Path(tempfile.mkdtemp()) / "rules.json"
     compiler.clear_cache()
-    print(f"provider: {compiler.provider()}   model: {compiler.model_name()}   "
+    print(f"llm chain: {compiler.llm_description()}   "
           f"key: {'set' if have_key else 'NOT SET (conditions are skipped)'}\n")
     bad = skipped = total = 0
     for name, text, exp in night0_cases() + PARAPHRASES:

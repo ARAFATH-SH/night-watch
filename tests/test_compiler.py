@@ -234,8 +234,7 @@ async def test_empty_and_malformed_rulesets():
 
 async def test_no_api_key_means_compilation_failure(monkeypatch):
     monkeypatch.setattr(compiler, "llm", compiler.call_llm)
-    for v in ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER"):
-        monkeypatch.delenv(v, raising=False)
+    clean_env(monkeypatch)
     with pytest.raises(compiler.CompilationError):
         await compiler.compile_ruleset(ruleset(("A", 1, True, TEXT)))
 
@@ -249,27 +248,73 @@ def test_prompt_renders_the_whole_keyword_table():
     assert len([l for l in p.splitlines() if l.startswith("- ") and " - " in l]) >= 93
 
 
-async def test_groq_openrouter_call_shape_and_provider_choice(monkeypatch):
-    import httpx
-    for v in ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER", "LLM_MODEL"):
+ENV_VARS = ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER", "LLM_MODEL",
+            "GROQ_MODEL", "OPENROUTER_MODEL", "ANTHROPIC_MODEL")
+
+
+def clean_env(monkeypatch, **keys):
+    for v in ENV_VARS:
         monkeypatch.delenv(v, raising=False)
-    monkeypatch.setenv("OPENROUTER_API_KEY", "k-or")
-    assert compiler.provider() == "openrouter" and compiler.llm_configured()
-    monkeypatch.setenv("GROQ_API_KEY", "k-groq")
-    assert compiler.provider() == "groq" and compiler.model_name() == "llama-3.3-70b-versatile"
+    for k, v in keys.items():
+        monkeypatch.setenv(k, v)
 
-    seen = []
 
-    def handler(req: httpx.Request) -> httpx.Response:
-        body = json.loads(req.content)
-        seen.append((str(req.url), req.headers["authorization"], body))
-        if len(seen) == 1:
-            return httpx.Response(429)
-        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": GOOD}}]})
-    monkeypatch.setattr(compiler, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+def test_provider_chain_selection(monkeypatch):
+    from app.rules import llm as layer
+    clean_env(monkeypatch)
+    assert layer.chain_names() == [] and not layer.configured()
+    clean_env(monkeypatch, OPENROUTER_API_KEY="k", ANTHROPIC_API_KEY="k")
+    assert layer.chain_names() == ["openrouter", "anthropic"]  # every provider with a key, default order
+    clean_env(monkeypatch, GROQ_API_KEY="k", OPENROUTER_API_KEY="k", ANTHROPIC_API_KEY="k", LLM_PROVIDER="anthropic, groq")
+    assert layer.chain_names() == ["anthropic", "groq"]  # explicit order wins; openrouter not asked
+    clean_env(monkeypatch, GROQ_API_KEY="k", LLM_PROVIDER="openrouter,groq")
+    assert layer.chain_names() == ["groq"]  # a provider without a key is skipped
+    clean_env(monkeypatch, GROQ_API_KEY="k", LLM_MODEL="m-1", OPENROUTER_API_KEY="k", OPENROUTER_MODEL="m-2")
+    assert layer.describe() == "groq:m-1 -> openrouter:m-2"  # LLM_MODEL is the primary's model only
+
+
+def test_real_langchain_models_can_be_built(monkeypatch):
+    from app.rules import llm as layer
+    clean_env(monkeypatch, GROQ_API_KEY="k1", OPENROUTER_API_KEY="k2", ANTHROPIC_API_KEY="k3")
+    for i, name in enumerate(("groq", "openrouter", "anthropic")):
+        assert layer.build(name, primary=i == 0) is not None
+    layer.get_chain()  # the fallback chain wires up with no network
+
+
+async def test_fallback_chain_uses_the_next_model_when_one_fails(monkeypatch):
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+    from app.rules import llm as layer
+
+    class Broken(FakeListChatModel):
+        def _generate(self, *a, **k):
+            raise RuntimeError("429 rate limited")
+
+        async def _agenerate(self, *a, **k):
+            raise RuntimeError("429 rate limited")
+
+    built = []
+
+    def fake_build(name, primary=False):
+        built.append(name)
+        return Broken(responses=["x"]) if name == "groq" else FakeListChatModel(responses=[GOOD])
+    clean_env(monkeypatch, GROQ_API_KEY="k", OPENROUTER_API_KEY="k")
+    monkeypatch.setattr(layer, "build", fake_build)
+    monkeypatch.setattr(layer, "_chain", None)
     monkeypatch.setattr(compiler, "llm", compiler.call_llm)
-    got = await compiler.compile_text(TEXT)
-    assert got["when"] == leaf("event.amount", "gte", 5)
-    url, auth, body = seen[-1]
-    assert url == "https://api.groq.com/openai/v1/chat/completions" and auth == "Bearer k-groq"
-    assert body["temperature"] == 0 and TEXT in body["messages"][1]["content"] and len(seen) == 2  # one 429 retry
+    got = await compiler.compile_text(TEXT)  # groq fails, openrouter answers
+    assert got["when"] == leaf("event.amount", "gte", 5) and built == ["groq", "openrouter"]
+
+
+async def test_all_providers_failing_is_a_compilation_error(monkeypatch):
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+    from app.rules import llm as layer
+
+    class Broken(FakeListChatModel):
+        async def _agenerate(self, *a, **k):
+            raise RuntimeError("down")
+    clean_env(monkeypatch, GROQ_API_KEY="k")
+    monkeypatch.setattr(layer, "build", lambda name, primary=False: Broken(responses=["x"]))
+    monkeypatch.setattr(layer, "_chain", None)
+    monkeypatch.setattr(compiler, "llm", compiler.call_llm)
+    with pytest.raises(compiler.CompilationError):
+        await compiler.compile_ruleset(ruleset(("A", 1, True, TEXT)))

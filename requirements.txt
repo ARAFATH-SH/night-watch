@@ -4,5 +4,8 @@ pydantic>=2
 httpx
 pytest
 pytest-asyncio
-anthropic
+langchain-core
+langchain-groq
+langchain-openai
+langchain-anthropic
 python-dotenv
