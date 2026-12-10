@@ -37,8 +37,9 @@ class Provider:
 
 
 PROVIDERS: dict[str, Provider] = {
-    "groq": Provider("GROQ_API_KEY", "GROQ_MODEL", "llama-3.3-70b-versatile"),
-    "openrouter": Provider("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+    # llama-3.3-70b-versatile (Groq) and the :free llama on OpenRouter were retired (404 model_not_found).
+    "groq": Provider("GROQ_API_KEY", "GROQ_MODEL", "openai/gpt-oss-120b"),
+    "openrouter": Provider("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "anthropic/claude-haiku-4.5"),
     "anthropic": Provider("ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "claude-haiku-5-5"),
 }
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
@@ -88,8 +89,12 @@ def build(name: str, primary: bool = False) -> BaseChatModel:
     # max_retries=0: a failing provider hands over to the next one at once; the compiler retries the whole chain.
     if name == "groq":
         from langchain_groq import ChatGroq
-        return ChatGroq(model=model, api_key=key, temperature=0, max_tokens=MAX_TOKENS, timeout=timeout,
-                        max_retries=0, model_kwargs={"response_format": {"type": "json_object"}})
+        extra: dict[str, Any] = {}
+        if "gpt-oss" in model:  # reasoning model: little reasoning (speed), reasoning kept out of the answer
+            extra = {"reasoning_effort": "low"}
+        return ChatGroq(model=model, api_key=key, temperature=0, max_tokens=MAX_TOKENS * 2 if extra else MAX_TOKENS,
+                        timeout=timeout, max_retries=0, model_kwargs={"response_format": {"type": "json_object"}},
+                        **extra)
     if name == "openrouter":
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=model, api_key=key, base_url=OPENROUTER_URL, temperature=0, max_tokens=MAX_TOKENS,
