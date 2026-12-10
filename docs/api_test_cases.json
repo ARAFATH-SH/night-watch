@@ -393,7 +393,7 @@
     {
       "id": 11,
       "group": "valid events",
-      "name": "TRANSFER (PS 7.8 example, stub ACK for now)",
+      "name": "TRANSFER (PS 7.8 example): 80000 - 15000",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
@@ -426,14 +426,16 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
-      },
-      "note": "Real decision logic is not built yet, so this is the stub ACK."
+        "actions": [],
+        "balance_after": 65000,
+        "facts": {},
+        "explanation": "APPROVE (NONE): no rule matched, so ruleset R-1's default applies."
+      }
     },
     {
       "id": 12,
@@ -474,12 +476,15 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 50000,
+        "facts": {},
+        "explanation": "APPROVE (NONE): no rule matched, so ruleset R-1's default applies."
       }
     },
     {
@@ -510,12 +515,15 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 48000,
+        "facts": {},
+        "explanation": "APPROVE (NONE): no rule matched, so ruleset R-1's default applies."
       }
     },
     {
@@ -551,12 +559,15 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 47910,
+        "facts": {},
+        "explanation": "APPROVE (NONE): no rule matched, so ruleset R-1's default applies."
       }
     },
     {
@@ -586,12 +597,15 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 47210,
+        "facts": {},
+        "explanation": "APPROVE (NONE): no rule matched, so ruleset R-1's default applies."
       }
     },
     {
@@ -621,12 +635,14 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 97210,
+        "explanation": "APPROVE: money coming in, 50000 Taka credited to A-113; no rules apply."
       }
     },
     {
@@ -656,12 +672,14 @@
       },
       "expected_status": 200,
       "expected_body": {
-        "decision": "ACK",
+        "decision": "APPROVE",
         "reason_codes": [
           "NONE"
         ],
         "matched_rules": [],
-        "actions": []
+        "actions": [],
+        "balance_after": 117210,
+        "explanation": "APPROVE: money coming in, 20000 Taka credited to A-113; no rules apply."
       }
     },
     {

@@ -12,6 +12,7 @@ client = TestClient(app)
 STUB = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 DEL = object()  # sentinel: delete the key
 SID = "S-T"
+MONEY_TYPES = {"TRANSFER", "CARD_TXN", "BILL_PAY", "MFS_CASHOUT", "SALARY_CREDIT", "REMITTANCE_IN"}
 
 CUSTOMER = {"id": "C-1", "segment": "SALARIED", "age_band": "26-35", "account_age_days": 1460,
             "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Rajshahi"}
@@ -88,7 +89,10 @@ def test_valid_event_per_type(etype, started):
     sid = SID
     r = post(make(etype, sid, 2 if etype != "SESSION_START" else 1))
     assert r.status_code == 200, r.text
-    assert r.json() == STUB
+    if etype in MONEY_TYPES:  # real pipeline: A-1 has 80000, every money event here is for 15000
+        assert r.json()["decision"] == "APPROVE" and isinstance(r.json()["balance_after"], int)
+    else:
+        assert r.json() == STUB
 
 
 def test_valid_transfer_variants(started):

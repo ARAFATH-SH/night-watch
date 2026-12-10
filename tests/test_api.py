@@ -41,7 +41,8 @@ def test_health_rejects_post():
 def test_decide_stub_with_example_event():
     r = client.post("/decide", json={**TRANSFER_EXAMPLE, "seq": 2})
     assert r.status_code == 200
-    assert r.json() == STUB
+    body = r.json()  # real pipeline: 80000 - 15000
+    assert (body["decision"], body["reason_codes"], body["balance_after"]) == ("APPROVE", ["NONE"], 65000)
 
 
 @pytest.mark.parametrize("body", [b"", b"not json", b"[1,2]", b'{"seq":"x"}', b"\xff\xfe"])
