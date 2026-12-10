@@ -73,7 +73,7 @@ async def client():
 def rules(monkeypatch):
     """Replace the (stub) rule engine's answer: rules(decision, reasons=[...], matched=[...], freeze=False)."""
     def set_outcome(decision, reasons=("ACCOUNT_TAKEOVER",), matched=("R-1",), freeze=False, facts=None):
-        monkeypatch.setattr(engine, "evaluate", lambda state, event: RuleOutcome(
+        monkeypatch.setattr(engine, "evaluate", lambda ruleset, event, ctx: RuleOutcome(
             decision, list(reasons), list(matched), freeze, dict(facts or {})))
     return set_outcome
 

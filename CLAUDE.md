@@ -314,8 +314,10 @@ What the text says: `when` = condition (§1.3–1.5); `then.decision` APPROVE|HO
 
 Evaluation (derived): sort enabled rules by (priority, id); evaluate each in turn; every matching rule is appended to `matched_rules`;
 stop on the first matching rule with `stop: true`; if none matched, the decision/reason is `default`.
-(Exact combination of several matched rules — which decision/reason wins, how reason_codes are ordered — must be checked against Night 0 and
-the PS statement "reason_codes: from the matched rules … Order matters"; do not guess beyond the spec. Open question, resolve with tests.)
+**OPEN QUESTION (spec is silent): how several matched rules combine.** Implemented in ONE function, `combine()` in `app/rules/engine.py`,
+currently PROVISIONAL: decision = most severe matched decision (DECLINE > HOLD > APPROVE); reason_codes = reasons of the matched rules carrying that
+decision, in evaluation order, deduplicated, NONE dropped when a real reason is present. `freeze` = any matched DECLINE rule has freeze. Night 0 never has two
+matches, so it cannot settle this. Change it only in `combine()`; `test_combine_provisional_rule` pins the current choice.
 
 ### §1.3 Conditions
 

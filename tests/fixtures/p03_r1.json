@@ -1,0 +1,48 @@
+{
+  "version": "R-1",
+  "default": {
+    "decision": "APPROVE",
+    "reason": "NONE"
+  },
+  "rules": [
+    {
+      "id": "R-ATO-02",
+      "priority": 10,
+      "enabled": true,
+      "when": {
+        "all": [
+          {
+            "fact": "f.mins_since_sim_swap",
+            "op": "lte",
+            "value": 60
+          },
+          {
+            "fact": "counterparty.is_new",
+            "op": "eq",
+            "value": true
+          },
+          {
+            "any": [
+              {
+                "fact": "event.amount",
+                "op": "gte",
+                "value": 50000
+              },
+              {
+                "fact": "f.out_count_10m",
+                "op": "gte",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": true
+      },
+      "stop": true
+    }
+  ]
+}

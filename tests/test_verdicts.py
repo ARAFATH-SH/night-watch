@@ -13,7 +13,7 @@ H22 = "2026-12-10T22:05:00+06:00"
 def plan(monkeypatch):
     """Per-seq rule outcomes: plan[seq] = RuleOutcome; every other seq gets APPROVE with no match."""
     outcomes: dict[int, RuleOutcome] = {}
-    monkeypatch.setattr(engine, "evaluate", lambda state, event: outcomes.get(
+    monkeypatch.setattr(engine, "evaluate", lambda ruleset, event, ctx: outcomes.get(
         event["seq"], RuleOutcome("APPROVE", ["NONE"])))
     return outcomes
 

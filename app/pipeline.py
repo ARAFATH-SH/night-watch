@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from app import ledger, responses
-from app.rules import compiler, engine
+from app.rules import compiler, engine, features
 from app.session import SessionState
 
 ACK: dict[str, Any] = responses.ack()
@@ -78,7 +78,7 @@ def process_money(state: SessionState, event: dict[str, Any]) -> dict[str, Any]:
                                         responses.explain_funds(balance, amount))
 
     # 4. Rule engine.
-    outcome = engine.evaluate(state, event)
+    outcome = engine.evaluate(state.ruleset, event, features.StateContext(state, event))
     decision, reason_codes = outcome.decision, list(outcome.reason_codes)
 
     # 5. Hold capacity: a HOLD with this (Dhaka) hour's capacity used up becomes APPROVE.
