@@ -1,6 +1,6 @@
 """Replay docs/Night_Watch_Night_0.json against a running server and diff every answer.
 
-    .venv/bin/python scripts/replay_night0.py [--url http://127.0.0.1:8000] [--seed-cache PATH]
+    .venv/bin/python scripts/replay_night0.py [--url http://localhost:8000] [--seed-cache PATH]
 
 Deliveries are sent in the file's order; an `ooo` wave is sent concurrently in the wave's order (the first
 request waits for the missing seq). `--seed-cache PATH` writes the official reference compilation of the Night 0
@@ -13,7 +13,9 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -40,57 +42,83 @@ def seed_cache(path: Path) -> None:
     print(f"seeded {len(cache)} compiled rules into {path}")
 
 
-def diff(expected, got, path=""):
-    if isinstance(expected, dict) and isinstance(got, dict):
-        out = []
-        for k in sorted(set(expected) | set(got)):
-            if k == "explanation":
-                continue
-            out += diff(expected.get(k, "<absent>"), got.get(k, "<absent>"), f"{path}.{k}")
-        return out
-    return [] if expected == got and type(expected) is type(got) else [f"{path}: expected {expected!r}, got {got!r}"]
+def run_suffix() -> str:
+    return time.strftime("%H%M%S") + f"-{os.getpid() % 1000}"
 
 
-async def main(url: str) -> int:
-    session = NIGHT["deliveries"][0]["event"]["session_id"]
+def compare(expected: dict, got: dict, status_exp: int, status_got: int, tally: dict) -> list[str]:
+    """Field-by-field comparison. Updates tally[dimension] = [passed, total]; returns the compact diff lines."""
+    lines = []
+
+    def check(dim, exp, act):
+        t = tally.setdefault(dim, [0, 0])
+        t[1] += 1
+        if exp == act and type(exp) is type(act):
+            t[0] += 1
+        else:
+            lines.append(f"{dim}: expected {json.dumps(exp, ensure_ascii=False)}, got {json.dumps(act, ensure_ascii=False)}")
+
+    check("status", status_exp, status_got)
+    if status_exp != 200 or status_got != 200:
+        check("error", expected.get("error"), got.get("error"))
+        return lines
+    for dim in ("decision", "reason_codes", "matched_rules", "actions"):
+        check(dim, expected.get(dim), got.get(dim))
+    if "balance_after" in expected:
+        check("balance_after", expected["balance_after"], got.get("balance_after"))
+    for name, value in (expected.get("facts") or {}).items():
+        check(f"fact {name}", value, (got.get("facts") or {}).get(name, "<absent>"))
+    return lines
+
+
+async def main(url: str, suffix: str) -> int:
     deliveries = NIGHT["deliveries"]
-    wave_of = {d["event"]["seq"]: d for d in deliveries}
-    problems = 0
-    async with httpx.AsyncClient(base_url=url, timeout=10) as c:
-        async def send(d):
-            r = await c.post("/decide", json=d["event"])
-            d_diffs = [] if r.status_code == d["status"] else [f"status: expected {d['status']}, got {r.status_code}"]
-            d_diffs += diff(d["body"], r.json())
-            return d, r.json(), d_diffs
+    sid = f"{deliveries[0]['event']['session_id']}-{suffix}"  # fresh session per run: reruns never collide
+    by_seq = {d["event"]["seq"]: d for d in deliveries}
+    tally: dict[str, list[int]] = {}
+    mismatches = 0
 
-        results = []
+    async def send(c, d, delay=0.0):
+        await asyncio.sleep(delay)
+        ev = dict(d["event"], session_id=sid)
+        t0 = time.monotonic()
+        r = await c.post("/decide", json=ev)
+        lines = compare(d["body"], r.json(), d["status"], r.status_code, tally)
+        return d, lines, time.monotonic() - t0
+
+    results = []
+    async with httpx.AsyncClient(base_url=url, timeout=10) as c:
         i = 0
         while i < len(deliveries):
             d = deliveries[i]
             if d["wave"] == "ooo":
                 group = [x for x in deliveries[i:] if x["wave"] == "ooo"]
                 order = next(w["order"] for w in NIGHT["waves"] if w["kind"] == "ooo")
-                results += await asyncio.gather(*(send(wave_of[s]) for s in order))
+                # concurrent, in the wave's arrival order, staggered by at most 100 ms
+                results += await asyncio.gather(*(send(c, by_seq[sq], min(0.1, 0.05 * k)) for k, sq in enumerate(order)))
                 i += len(group)
             else:
-                results.append(await send(d))
+                results.append(await send(c, d))
                 i += 1
-    for d, body, d_diffs in results:
+    for d, lines, secs in results:
         ev = d["event"]
-        print(f"seq {ev['seq']:>2} {ev['type']:<14} {'OK' if not d_diffs else 'DIFF'}")
-        for line in d_diffs:
-            print("     ", line)
-        problems += bool(d_diffs)
-    print(f"\nsession {session}: {len(results) - problems}/{len(results)} deliveries match")
-    return 1 if problems else 0
+        print(f"seq {ev['seq']:>2} {ev['type']:<14} {'OK  ' if not lines else 'DIFF'} {secs * 1000:6.0f} ms")
+        for line in lines:
+            print("        ", line)
+        mismatches += bool(lines)
+    print(f"\nsession {sid}: {len(results) - mismatches}/{len(results)} deliveries match\n")
+    print("checks passed per dimension:")
+    for dim, (ok, total) in tally.items():
+        print(f"  {dim:<34} {ok}/{total}")
+    return 1 if mismatches else 0
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://127.0.0.1:8000")
-    ap.add_argument("--seed-cache")
+    ap.add_argument("--url", default="http://localhost:8000")
+    ap.add_argument("--seed-cache", help="write the reference compilation of the Night 0 rules to this cache file and exit")
     a = ap.parse_args()
     if a.seed_cache:
         seed_cache(Path(a.seed_cache))
         sys.exit(0)
-    sys.exit(asyncio.run(main(a.url)))
+    sys.exit(asyncio.run(main(a.url, run_suffix())))
