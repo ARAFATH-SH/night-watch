@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.sequencer import handle_event
 from app.session import store
@@ -67,8 +67,8 @@ async def decide(request: Request) -> JSONResponse:
     except ValidationError as exc:
         status = 409 if exc.code in ("PAYLOAD_MISMATCH", "STALE_SEQ") else 400
         return JSONResponse({"error": exc.code}, status_code=status)
-    status, body = await handle_event(store, event)
-    return JSONResponse(body, status_code=status)
+    status, raw = await handle_event(store, event)
+    return Response(content=raw, status_code=status, media_type="application/json")  # stored bytes, verbatim
 
 
 @app.exception_handler(RequestValidationError)

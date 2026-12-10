@@ -50,6 +50,13 @@ HTTP behaviour (PS §5.1): 200 valid body = compared field by field; 400/409 cor
   even if the rules changed since.** A duplicate of a 422 gets the same 422.
 - A late copy of a dropped event arrives >= 4 s after its slot was given up -> `409 STALE_SEQ` (the night already moved past its seq without it).
 - A seq you already have arriving with a different payload -> `409 PAYLOAD_MISMATCH`.
+- **Order of checks for a seq seen before** (implemented in `app/sequencer.py`, tested in `tests/test_duplicates.py`):
+  1. stored, same payload -> the stored response **byte for byte** (we store the serialised bytes; never re-evaluated, even if rules/balances/freezes changed);
+  2. stored, different payload -> `409 PAYLOAD_MISMATCH` (even when the seq is below next_seq);
+  3. still waiting in the sequencer, same payload -> awaits the same result (processed once); different payload -> `409 PAYLOAD_MISMATCH`;
+  4. given up (or below next_seq with nothing stored) -> `409 STALE_SEQ`, whatever its payload (there is no stored payload to compare).
+  400s and 409s are never stored. Payload hash = sha256 of canonical JSON (`sort_keys`, compact separators) of the event **without `received_at`**
+  (network noise no rule uses, so a redelivery that only differs there is still a duplicate).
 - `ts` is strictly increasing with `seq`. `received_at` has no order; no rule and no pipeline step uses it.
 - Timestamps are `YYYY-MM-DDTHH:MM:SS+06:00` (whole seconds, Bangladesh time). Unlisted extra fields may appear on any event: ignore them.
 - Invalid events (400) change no state, are not stored, and do **not** take their seq's turn; the grader later sends a valid event with that seq, or never does.

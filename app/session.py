@@ -20,7 +20,7 @@ IDLE_EVICTION_SECONDS = 30 * 60
 
 
 def payload_hash(event: dict[str, Any]) -> str:
-    """Hash of the canonical payload. received_at is excluded: it is network noise that no rule uses,
+    """sha256 of the canonical event JSON (sort_keys, compact separators). received_at is excluded: it is network noise that no rule uses,
     and a redelivery must still count as the same event."""
     body = {k: v for k, v in event.items() if k != "received_at"}
     canon = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -55,11 +55,18 @@ class Hold:
     credit_account_id: str | None  # receiving A- account of a held INTERNAL transfer
 
 
+def encode(body: dict[str, Any]) -> bytes:
+    """The one serialisation of a response body: what we store is what we send, every time."""
+    return json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
 @dataclass(frozen=True)
 class StoredResponse:
+    """An answer given once, kept as the exact bytes sent. A duplicate gets `raw` back untouched,
+    so later changes to rules, balances or freezes (or to any dict) can never alter it."""
     payload_hash: str
     status: int
-    body: dict[str, Any]
+    raw: bytes
 
 
 @dataclass
@@ -100,8 +107,11 @@ class SessionState:
             raise PayloadMismatch
         return stored
 
-    def store_response(self, event: dict[str, Any], status: int, body: dict[str, Any]) -> None:
-        self.responses[event["seq"]] = StoredResponse(payload_hash(event), status, body)
+    def store_response(self, event: dict[str, Any], status: int, body: dict[str, Any]) -> bytes:
+        """Serialise and keep the answer under its seq; returns the bytes to send."""
+        raw = encode(body)
+        self.responses[event["seq"]] = StoredResponse(payload_hash(event), status, raw)
+        return raw
 
     def record(self, event: dict[str, Any]) -> None:
         """Append a processed (valid, non-duplicate) event to the history."""

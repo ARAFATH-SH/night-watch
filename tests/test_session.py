@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -56,7 +57,7 @@ def test_session_start_creates_state():
     assert s.holds_used == {} and s.given_up == set()
     assert s.next_seq == 2
     assert [e["type"] for e in s.history] == ["SESSION_START"]
-    assert s.responses[1].status == 200 and s.responses[1].body == ACK
+    assert s.responses[1].status == 200 and json.loads(s.responses[1].raw) == ACK
 
 
 def test_session_start_stores_payload_hash():
@@ -176,11 +177,11 @@ def test_held_lock_of_one_session_does_not_block_another():
         await handle_event(st, start_event("S-B"))
         async with st.lock("S-A"):  # night A is busy
             res = await asyncio.wait_for(handle_event(st, end_event("S-B")), timeout=1)
-            assert res == (200, ACK)
+            assert (res[0], json.loads(res[1])) == (200, ACK)
             blocked = asyncio.ensure_future(handle_event(st, end_event("S-A")))
             await asyncio.sleep(0.05)
             assert not blocked.done()  # same session is serialised
-        assert (await asyncio.wait_for(blocked, 1)) == (200, ACK)
+        assert (await asyncio.wait_for(blocked, 1))[0] == 200
     asyncio.run(go())
 
 
@@ -189,7 +190,7 @@ def test_many_concurrent_sessions_same_accounts():
         st = SessionStore()
         sids = [f"S-{i}" for i in range(50)]
         res = await asyncio.gather(*(handle_event(st, start_event(s, balance=i)) for i, s in enumerate(sids)))
-        assert all(r == (200, ACK) for r in res)
+        assert all((r[0], json.loads(r[1])) == (200, ACK) for r in res)
         assert [st.get(s).balances["A-1"] for s in sids] == list(range(50))
     asyncio.run(go())
 

@@ -4,6 +4,15 @@ Events of one night are PROCESSED strictly in seq order, one at a time, however 
 A request for seq k waits (asyncio, never blocking the loop) until every earlier seq has been
 processed or given up, then is processed and answered in its own HTTP response.
 
+Duplicates and stale seqs (decided order of checks for a seq that has been seen before):
+  1. stored seq, same payload      -> the stored response, byte for byte (never re-evaluated)
+  2. stored seq, different payload -> 409 PAYLOAD_MISMATCH (even if the seq is below next_seq)
+  3. waiting seq, same payload     -> awaits the very same result (processed once)
+  4. waiting seq, different payload-> 409 PAYLOAD_MISMATCH
+  5. given-up seq, or any seq below next_seq with nothing stored -> 409 STALE_SEQ
+A given-up seq has no stored payload to compare with, so whatever arrives for it is STALE_SEQ.
+Errors (400/409) are never stored, so they can never be replayed as an "original" answer.
+
 Gap timeout: when the next expected seq has not arrived while a later one is waiting, the gap is
 given up `gap_timeout_ms` after it became the blocker. Several consecutive missing seqs are given
 up one after the other, but no request ever waits longer than MAX_WAIT_S, so the 8 s HTTP timeout
@@ -21,14 +30,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from app import pipeline
-from app.session import PayloadMismatch, SessionState, SessionStore, payload_hash
+from app.session import PayloadMismatch, SessionState, SessionStore, encode, payload_hash
 
 log = logging.getLogger("night_watch.sequencer")
 
 MAX_WAIT_S = 6.0  # a request is never held longer than this (HTTP timeout is 8 s)
 _EPS = 0.005  # timers may fire a hair early
 
-Result = tuple[int, dict[str, Any]]
+Result = tuple[int, bytes]  # (HTTP status, exact JSON bytes to send)
+
+
+def _err(status: int, code: str) -> Result:
+    return status, encode({"error": code})
 _tasks: set[asyncio.Task[None]] = set()  # strong refs to timer tasks
 
 
@@ -57,11 +70,11 @@ async def _start(st: SessionStore, event: dict[str, Any]) -> Result:
     state, ok = st.create(event)  # sync: no await between the existence check and the insert
     async with st.lock(event["session_id"]):
         status, body = (200, dict(pipeline.ACK)) if ok else (422, {"error": "COMPILATION_FAILED"})
-        state.store_response(event, status, body)
+        raw = state.store_response(event, status, body)
         state.record(event)
         state.next_seq = event["seq"] + 1
         state.touch()
-    return status, body
+    return status, raw
 
 
 async def submit(st: SessionStore, state: SessionState, event: dict[str, Any]) -> Result:
@@ -71,18 +84,18 @@ async def submit(st: SessionStore, state: SessionState, event: dict[str, Any]) -
     try:
         stored = state.lookup(seq, event)
     except PayloadMismatch:
-        return 409, {"error": "PAYLOAD_MISMATCH"}
+        return _err(409, "PAYLOAD_MISMATCH")
     if stored is not None:  # a duplicate: exactly the first answer, even a 422
-        return stored.status, stored.body
+        return stored.status, stored.raw
 
     waiting = state.pending.get(seq)
     if waiting is not None:  # duplicate of a request still waiting for its turn
         if waiting.hash != payload_hash(event):
-            return 409, {"error": "PAYLOAD_MISMATCH"}
+            return _err(409, "PAYLOAD_MISMATCH")
         return await asyncio.shield(waiting.future)
 
     if seq in state.given_up or seq < state.next_seq:  # the night moved past it without it
-        return 409, {"error": "STALE_SEQ"}
+        return _err(409, "STALE_SEQ")
 
     fut: asyncio.Future[Result] = asyncio.get_running_loop().create_future()
     state.pending[seq] = Pending(seq, event, payload_hash(event), fut, time.monotonic() + MAX_WAIT_S)
@@ -114,12 +127,12 @@ async def _process(state: SessionState, p: Pending) -> None:
     except Exception:  # never wedge a night on a bug: answer 500 and move on
         log.exception("processing failed: session=%s seq=%s", state.session_id, p.seq)
         status, body = 500, {"error": "INTERNAL_ERROR"}
-    state.store_response(p.event, status, body)  # a 422 stores too: it takes its seq's turn
+    raw = state.store_response(p.event, status, body)  # a 422 stores too: it takes its seq's turn
     state.record(p.event)
     state.next_seq = p.seq + 1
     state.touch()
     if not p.future.done():
-        p.future.set_result((status, body))
+        p.future.set_result((status, raw))
 
 
 # --------------------------------------------------------------------------- gap timer
