@@ -5,3 +5,4 @@ httpx
 pytest
 pytest-asyncio
 anthropic
+python-dotenv

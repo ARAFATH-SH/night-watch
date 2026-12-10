@@ -12,12 +12,12 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 import re
 import unicodedata
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from app import config
 from app.rules import keywords
 from app.rules.model import (
     DECISIONS, OPS, REASONS, AllOf, AnyOf, CompiledRuleset, Leaf, Not, Rule, Then,
@@ -28,9 +28,9 @@ log = logging.getLogger("nightwatch.compiler")
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 1500
-TOTAL_TIMEOUT_S = 6.0  # the whole ruleset; compile time counts toward the 8 s limit of the request
+TOTAL_TIMEOUT_S = config.get_float("COMPILE_TIMEOUT_S", 6.0)  # the whole ruleset; compile time counts toward the 8 s limit of the request
 MAX_NESTING = 5
-CACHE_PATH = Path(os.environ.get("NIGHTWATCH_RULE_CACHE", ".cache/rules.json"))
+CACHE_PATH = Path(config.get("NIGHTWATCH_RULE_CACHE", ".cache/rules.json"))
 PROMPT_PATH = Path(__file__).with_name("compiler_prompt.md")
 
 
@@ -195,26 +195,26 @@ OPENAI_COMPATIBLE = {
 
 def provider() -> str | None:
     """LLM_PROVIDER (groq | openrouter | anthropic), else the first provider whose key is set."""
-    chosen = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    chosen = config.get("LLM_PROVIDER").lower()
     if chosen:
         return chosen
     for name, (_, key_var, _) in OPENAI_COMPATIBLE.items():
-        if os.environ.get(key_var):
+        if config.get(key_var):
             return name
-    return "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else None
+    return "anthropic" if config.get("ANTHROPIC_API_KEY") else None
 
 
 def model_name() -> str:
     p = provider()
     default = OPENAI_COMPATIBLE[p][2] if p in OPENAI_COMPATIBLE else DEFAULT_MODEL
-    return os.environ.get("LLM_MODEL") or os.environ.get("ANTHROPIC_MODEL") or default
+    return config.get("LLM_MODEL") or config.get("ANTHROPIC_MODEL") or default
 
 
 def llm_configured() -> bool:
     p = provider()
     if p in OPENAI_COMPATIBLE:
-        return bool(os.environ.get(OPENAI_COMPATIBLE[p][1]))
-    return p == "anthropic" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+        return bool(config.get(OPENAI_COMPATIBLE[p][1]))
+    return p == "anthropic" and bool(config.get("ANTHROPIC_API_KEY"))
 
 
 async def call_openai_compatible(p: str, text: str, want: list[str]) -> str:
@@ -222,7 +222,7 @@ async def call_openai_compatible(p: str, text: str, want: list[str]) -> str:
     import httpx
 
     base, key_var, _ = OPENAI_COMPATIBLE[p]
-    key = os.environ.get(key_var)
+    key = config.get(key_var)
     if not key:
         raise CompilationError(f"{key_var} is not set")
     body: dict[str, Any] = {
@@ -265,7 +265,7 @@ async def call_anthropic(text: str, want: list[str]) -> str:
     global _client
     import anthropic
 
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not config.get("ANTHROPIC_API_KEY"):
         raise CompilationError("no LLM configured: set GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY")
     if _client is None or not isinstance(_client, anthropic.AsyncAnthropic):
         _client = anthropic.AsyncAnthropic(max_retries=0)

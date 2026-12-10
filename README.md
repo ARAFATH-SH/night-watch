@@ -29,3 +29,9 @@ docker run -p 8000:8000 night-watch      # honours $PORT
 ```
 
 A `Procfile` is provided for Heroku-style hosts (Render, Railway, ...).
+
+## Configuration (.env)
+
+Copy `.env.example` to `.env` (git-ignored) and set a key for the LLM that compiles rule English:
+`GROQ_API_KEY` (free, recommended), `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`; optionally `LLM_PROVIDER`,
+`LLM_MODEL`, `COMPILE_TIMEOUT_S`, `NIGHTWATCH_RULE_CACHE`. Real environment variables override `.env`.
