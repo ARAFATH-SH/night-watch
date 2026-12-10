@@ -330,9 +330,10 @@ async def test_all_providers_failing_is_a_compilation_error(monkeypatch):
     class Broken(FakeListChatModel):
         async def _agenerate(self, *a, **k):
             raise RuntimeError("down")
-    clean_env(monkeypatch, GROQ_API_KEY="k")
+    clean_env(monkeypatch, GROQ_API_KEY="k", ANTHROPIC_API_KEY="k")
     monkeypatch.setattr(layer, "build", lambda name, primary=False: Broken(responses=["x"]))
     monkeypatch.setattr(layer, "_chain", None)
     monkeypatch.setattr(compiler, "llm", compiler.call_llm)
-    with pytest.raises(compiler.CompilationError):
+    with pytest.raises(compiler.CompilationError) as exc:
         await compiler.compile_ruleset(ruleset(("A", 1, True, TEXT)))
+    assert "groq:" in str(exc.value) and "anthropic:" in str(exc.value)  # every provider's error is reported

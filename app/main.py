@@ -107,6 +107,12 @@ async def debug_compile() -> dict[str, Any]:
     }
 
 
+@app.get("/debug/providers", summary="Test each LLM provider now (diagnostics only; sends no rule or event data)")
+async def debug_providers() -> dict[str, Any]:
+    from app.rules import llm as llm_layer
+    return {"providers": await llm_layer.probe()}
+
+
 @app.post(
     "/decide",
     response_model=DecisionResponse,

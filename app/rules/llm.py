@@ -101,32 +101,79 @@ def build(name: str, primary: bool = False) -> BaseChatModel:
 def provider_timeout() -> float:
     """One provider's share of the compile budget, so a slow provider still leaves time for the next one."""
     total = config.get_float("COMPILE_TIMEOUT_S", 6.0)
-    return max(2.0, total / max(1, len(chain_names())))
+    return max(3.0, total / max(1, len(chain_names())))  # a dead provider fails fast and leaves the rest to the next
 
 
-_chain: Any = None
+_chain: list[tuple[str, BaseChatModel]] | None = None
 _chain_key: tuple | None = None
 
 
-def get_chain() -> Any:
-    """The fallback chain (primary.with_fallbacks(others)), rebuilt only when the configuration changes."""
+class AllProvidersFailed(Exception):
+    """Every provider of the chain failed; the message names each one and its error."""
+
+
+def get_chain() -> list[tuple[str, BaseChatModel]]:
+    """[(label, model)] in fallback order, rebuilt only when the configuration changes."""
     global _chain, _chain_key
     names = chain_names()
     if not names:
         raise LLMUnavailable("no LLM configured: set GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY in .env")
     key = tuple((n, model_for(n, i == 0), config.get(PROVIDERS[n].key_var)) for i, n in enumerate(names))
     if _chain is None or key != _chain_key:
-        models = [build(n, i == 0) for i, n in enumerate(names)]
-        _chain = models[0].with_fallbacks(models[1:]) if len(models) > 1 else models[0]
+        _chain = [(f"{n}:{model_for(n, i == 0)}", build(n, i == 0)) for i, n in enumerate(names)]
         _chain_key = key
     return _chain
 
 
-async def ask(text: str, want: list[str]) -> str:
-    """The model's raw answer for one rule text (falls back along the chain on any provider error)."""
-    chain = get_chain()
-    msg = await chain.ainvoke([SystemMessage(content=system_prompt()), HumanMessage(content=user_message(text, want))])
+def _text_of(msg: Any) -> str:
     meta = getattr(msg, "response_metadata", {}) or {}
     if meta.get("finish_reason") == "length" or meta.get("stop_reason") == "max_tokens":
         raise ValueError("answer truncated")
     return msg.text if isinstance(msg.text, str) else str(msg.content)
+
+
+async def ask(text: str, want: list[str]) -> str:
+    """The model's raw answer for one rule text: the first provider that answers wins; if all fail, the error
+    names every provider and why it failed."""
+    messages = [SystemMessage(content=system_prompt()), HumanMessage(content=user_message(text, want))]
+    errors = []
+    for label, model in get_chain():
+        try:
+            msg = await model.ainvoke(messages)
+        except Exception as e:  # rate limit, outage, bad key, unknown model, timeout -> next provider
+            errors.append(f"{label}: {type(e).__name__}: {str(e)[:300]}")
+            continue
+        return _text_of(msg)
+    raise AllProvidersFailed(" | ".join(errors))
+
+
+async def probe() -> list[dict[str, Any]]:
+    """For /debug/providers: ask each provider of the chain a trivial question (no rule, no event data);
+    on failure also list the models that key can use, so a retired model is easy to replace."""
+    import time
+    import httpx
+    out = []
+    for i, n in enumerate(chain_names()):
+        label, row = f"{n}:{model_for(n, i == 0)}", {}
+        t0 = time.perf_counter()
+        try:
+            msg = await build(n, i == 0).ainvoke([HumanMessage(content='Reply with the JSON object {"ok": true} only.')])
+            row = {"ok": True, "answer": str(msg.content)[:100]}
+        except Exception as e:
+            row = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
+            url, headers = {
+                "groq": ("https://api.groq.com/openai/v1/models", {"Authorization": f"Bearer {config.get('GROQ_API_KEY')}"}),
+                "openrouter": (f"{OPENROUTER_URL}/models", {}),
+                "anthropic": ("https://api.anthropic.com/v1/models",
+                              {"x-api-key": config.get("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01"}),
+            }[n]
+            try:
+                async with httpx.AsyncClient(timeout=10) as c:
+                    ids = sorted(m["id"] for m in (await c.get(url, headers=headers)).json().get("data", []))
+                if n == "openrouter":  # hundreds of models: show the free ones and the Claude ones
+                    ids = [m for m in ids if m.endswith(":free") or m.startswith("anthropic/")]
+                row["available_models"] = ids[:80]
+            except Exception as e2:
+                row["available_models_error"] = f"{type(e2).__name__}: {e2}"
+        out.append({"provider": label, "ms": round((time.perf_counter() - t0) * 1000), **row})
+    return out
