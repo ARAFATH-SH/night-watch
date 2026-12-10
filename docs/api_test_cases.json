@@ -1,0 +1,2117 @@
+{
+  "about": "Manual test cases for the Night Watch API. Run them in order (id 1, 2, 3...): case 3 creates the night S-DEMO.",
+  "base_url_local": "http://localhost:8000",
+  "endpoints": {
+    "health": "GET /health",
+    "decide": "POST /decide",
+    "swagger_ui": "GET /docs",
+    "openapi_json": "GET /openapi.json"
+  },
+  "how_to_use_in_swagger": [
+    "1. Start the server: .venv/bin/uvicorn app.main:app --port 8000 --workers 1",
+    "2. Open http://localhost:8000/docs",
+    "3. Open POST /decide, click 'Try it out'",
+    "4. Paste a case's request_body (or request_body_raw_text, exactly as text) into the Request body box and click Execute",
+    "5. Compare the response code and body with expected_status and expected_body",
+    "Note: the server keeps sessions in memory; restart it (or use a new session_id) to run the cases again from the start."
+  ],
+  "cases": [
+    {
+      "id": 1,
+      "group": "health",
+      "name": "Health check",
+      "method": "GET",
+      "endpoint": "/health",
+      "expected_status": 200,
+      "expected_body": {
+        "status": "ok"
+      }
+    },
+    {
+      "id": 2,
+      "group": "session",
+      "name": "Event before any SESSION_START -> UNKNOWN_SESSION",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 2,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_SESSION"
+      }
+    },
+    {
+      "id": 3,
+      "group": "session",
+      "name": "Valid SESSION_START",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 1,
+        "type": "SESSION_START",
+        "ts": "2026-12-10T22:00:00+06:00",
+        "received_at": "2026-12-10T22:00:00+06:00",
+        "config": {
+          "night_start": "2026-12-10T22:00:00+06:00",
+          "night_end": "2026-12-11T06:00:00+06:00",
+          "hold_capacity_per_hour": 2,
+          "gap_timeout_ms": 1500,
+          "accounts": [
+            {
+              "account_id": "A-113",
+              "customer_id": "C-113",
+              "balance": 80000
+            },
+            {
+              "account_id": "A-200",
+              "customer_id": "C-200",
+              "balance": 5000
+            }
+          ],
+          "rules": {
+            "version": "R-1",
+            "default": {
+              "decision": "APPROVE",
+              "reason": "NONE"
+            },
+            "rules": [
+              {
+                "id": "R-ATO-02",
+                "priority": 10,
+                "enabled": true,
+                "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, then decline it as an account takeover, freeze the account, and don't check any further rules."
+              }
+            ]
+          }
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      },
+      "note": "Run this before the cases below; it creates night S-DEMO with accounts A-113 and A-200."
+    },
+    {
+      "id": 4,
+      "group": "session",
+      "name": "Duplicate SESSION_START (same payload) -> same ACK",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 1,
+        "type": "SESSION_START",
+        "ts": "2026-12-10T22:00:00+06:00",
+        "received_at": "2026-12-10T22:00:00+06:00",
+        "config": {
+          "night_start": "2026-12-10T22:00:00+06:00",
+          "night_end": "2026-12-11T06:00:00+06:00",
+          "hold_capacity_per_hour": 2,
+          "gap_timeout_ms": 1500,
+          "accounts": [
+            {
+              "account_id": "A-113",
+              "customer_id": "C-113",
+              "balance": 80000
+            },
+            {
+              "account_id": "A-200",
+              "customer_id": "C-200",
+              "balance": 5000
+            }
+          ],
+          "rules": {
+            "version": "R-1",
+            "default": {
+              "decision": "APPROVE",
+              "reason": "NONE"
+            },
+            "rules": [
+              {
+                "id": "R-ATO-02",
+                "priority": 10,
+                "enabled": true,
+                "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, then decline it as an account takeover, freeze the account, and don't check any further rules."
+              }
+            ]
+          }
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 5,
+      "group": "session",
+      "name": "Same seq 1, different payload -> PAYLOAD_MISMATCH",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 1,
+        "type": "SESSION_START",
+        "ts": "2026-12-10T22:00:00+06:00",
+        "received_at": "2026-12-10T22:00:00+06:00",
+        "config": {
+          "night_start": "2026-12-10T22:00:00+06:00",
+          "night_end": "2026-12-11T06:00:00+06:00",
+          "hold_capacity_per_hour": 9,
+          "gap_timeout_ms": 1500,
+          "accounts": [
+            {
+              "account_id": "A-113",
+              "customer_id": "C-113",
+              "balance": 80000
+            },
+            {
+              "account_id": "A-200",
+              "customer_id": "C-200",
+              "balance": 5000
+            }
+          ],
+          "rules": {
+            "version": "R-1",
+            "default": {
+              "decision": "APPROVE",
+              "reason": "NONE"
+            },
+            "rules": [
+              {
+                "id": "R-ATO-02",
+                "priority": 10,
+                "enabled": true,
+                "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, then decline it as an account takeover, freeze the account, and don't check any further rules."
+              }
+            ]
+          }
+        }
+      },
+      "expected_status": 409,
+      "expected_body": {
+        "error": "PAYLOAD_MISMATCH"
+      }
+    },
+    {
+      "id": 6,
+      "group": "valid events",
+      "name": "SIM_SWAP",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 2,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 7,
+      "group": "valid events",
+      "name": "LOGIN (failed)",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 3,
+        "type": "LOGIN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "device_id": "D-1",
+        "geo": "Dhaka",
+        "success": false
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 8,
+      "group": "valid events",
+      "name": "DEVICE_CHANGE",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 4,
+        "type": "DEVICE_CHANGE",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "old_device_id": "D-1",
+        "new_device_id": "D-2"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 9,
+      "group": "valid events",
+      "name": "PASSWORD_RESET",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 5,
+        "type": "PASSWORD_RESET",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "device_id": "D-2",
+        "method": "SMS_OTP"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 10,
+      "group": "valid events",
+      "name": "BENEFICIARY_ADD",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 7,
+        "type": "BENEFICIARY_ADD",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "beneficiary": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders"
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 11,
+      "group": "valid events",
+      "name": "TRANSFER (PS 7.8 example, stub ACK for now)",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      },
+      "note": "Real decision logic is not built yet, so this is the stub ACK."
+    },
+    {
+      "id": 12,
+      "group": "valid events",
+      "name": "TRANSFER with memo null and extra unknown field",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": null,
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        },
+        "surprise": {
+          "a": 1
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 13,
+      "group": "valid events",
+      "name": "MFS_CASHOUT",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 8,
+        "type": "MFS_CASHOUT",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 2000,
+        "agent_id": "AG-1",
+        "geo": "Dhaka"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 14,
+      "group": "valid events",
+      "name": "CARD_TXN",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 9,
+        "type": "CARD_TXN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 90,
+        "card_id": "K-1",
+        "entry_mode": "POS",
+        "merchant": {
+          "id": "M-1",
+          "category": "GROCERY",
+          "country": "BD"
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 15,
+      "group": "valid events",
+      "name": "BILL_PAY",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 10,
+        "type": "BILL_PAY",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 700,
+        "biller_category": "ELECTRICITY"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 16,
+      "group": "valid events",
+      "name": "SALARY_CREDIT",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 11,
+        "type": "SALARY_CREDIT",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 50000,
+        "source": "ACME"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 17,
+      "group": "valid events",
+      "name": "REMITTANCE_IN",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 12,
+        "type": "REMITTANCE_IN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 20000,
+        "source_country": "MY"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 18,
+      "group": "valid events",
+      "name": "ANALYST_VERDICT",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 13,
+        "type": "ANALYST_VERDICT",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "ref_seq": 6,
+        "verdict": "FRAUD"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 19,
+      "group": "valid events",
+      "name": "RULES_UPDATE",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 14,
+        "type": "RULES_UPDATE",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "rules": {
+          "version": "R-1",
+          "default": {
+            "decision": "APPROVE",
+            "reason": "NONE"
+          },
+          "rules": [
+            {
+              "id": "R-ATO-02",
+              "priority": 10,
+              "enabled": true,
+              "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, then decline it as an account takeover, freeze the account, and don't check any further rules."
+            }
+          ]
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 20,
+      "group": "valid events",
+      "name": "SESSION_END",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 15,
+        "type": "SESSION_END",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00"
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 21,
+      "group": "MALFORMED_JSON",
+      "name": "Not JSON at all",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body_raw_text": "not json",
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MALFORMED_JSON"
+      }
+    },
+    {
+      "id": 22,
+      "group": "MALFORMED_JSON",
+      "name": "JSON array, not an object",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body_raw_text": "[1, 2, 3]",
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MALFORMED_JSON"
+      }
+    },
+    {
+      "id": 23,
+      "group": "MALFORMED_JSON",
+      "name": "Truncated JSON",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body_raw_text": "{\"session_id\": \"S-DEMO\", \"seq\": ",
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MALFORMED_JSON"
+      }
+    },
+    {
+      "id": 24,
+      "group": "UNKNOWN_TYPE",
+      "name": "type BOGUS",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "BOGUS",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_TYPE"
+      }
+    },
+    {
+      "id": 25,
+      "group": "UNKNOWN_TYPE",
+      "name": "type in lower case",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "transfer",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_TYPE"
+      }
+    },
+    {
+      "id": 26,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without amount",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 27,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without rail",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 28,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without device_id",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 29,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without geo",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 30,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without customer",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 31,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without counterparty",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus"
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 32,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without counterparty.first_seen",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders"
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 33,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without customer.segment",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 34,
+      "group": "MISSING_FIELD",
+      "name": "amount is null",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": null,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 35,
+      "group": "MISSING_FIELD",
+      "name": "ts missing",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 36,
+      "group": "MISSING_FIELD",
+      "name": "LOGIN without success",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 3,
+        "type": "LOGIN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "device_id": "D-1",
+        "geo": "Dhaka"
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 37,
+      "group": "INVALID_FIELD",
+      "name": "negative amount",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": -5,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 38,
+      "group": "INVALID_FIELD",
+      "name": "zero amount",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 0,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 39,
+      "group": "INVALID_FIELD",
+      "name": "decimal amount",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 1500.5,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 40,
+      "group": "INVALID_FIELD",
+      "name": "amount as string",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": "15000",
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 41,
+      "group": "INVALID_FIELD",
+      "name": "amount true (bool is not int)",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": true,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 42,
+      "group": "INVALID_FIELD",
+      "name": "unknown rail SWIFT",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "SWIFT",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 43,
+      "group": "INVALID_FIELD",
+      "name": "seq 0",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 0,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 44,
+      "group": "INVALID_FIELD",
+      "name": "seq as string",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": "6",
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 45,
+      "group": "INVALID_FIELD",
+      "name": "timestamp without +06:00",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:20:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 46,
+      "group": "INVALID_FIELD",
+      "name": "timestamp in UTC (Z)",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:20:00Z",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 47,
+      "group": "INVALID_FIELD",
+      "name": "month 13 in timestamp",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-13-10T23:20:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 48,
+      "group": "INVALID_FIELD",
+      "name": "unknown segment",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "VIP",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 49,
+      "group": "INVALID_FIELD",
+      "name": "unknown age_band",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "30-40",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 50,
+      "group": "INVALID_FIELD",
+      "name": "first_seen in wrong date format",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": "30/11/2026"
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 51,
+      "group": "INVALID_FIELD",
+      "name": "counterparty is not an object",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": "X-771"
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 52,
+      "group": "INVALID_FIELD",
+      "name": "memo is a number",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": 5,
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 53,
+      "group": "INVALID_FIELD",
+      "name": "login success as 1 instead of true",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 3,
+        "type": "LOGIN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "device_id": "D-1",
+        "geo": "Dhaka",
+        "success": 1
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 54,
+      "group": "INVALID_FIELD",
+      "name": "card entry_mode NFC",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 9,
+        "type": "CARD_TXN",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 90,
+        "card_id": "K-1",
+        "entry_mode": "NFC",
+        "merchant": {
+          "id": "M-1",
+          "category": "GROCERY",
+          "country": "BD"
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 55,
+      "group": "INVALID_FIELD",
+      "name": "verdict MAYBE",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 13,
+        "type": "ANALYST_VERDICT",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "ref_seq": 6,
+        "verdict": "MAYBE"
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "INVALID_FIELD"
+      }
+    },
+    {
+      "id": 56,
+      "group": "UNKNOWN_SESSION",
+      "name": "Unknown session_id",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-NEVER-STARTED",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_SESSION"
+      }
+    },
+    {
+      "id": 57,
+      "group": "UNKNOWN_ACCOUNT",
+      "name": "TRANSFER from account not in config.accounts",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-999",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_ACCOUNT"
+      }
+    },
+    {
+      "id": 58,
+      "group": "UNKNOWN_ACCOUNT",
+      "name": "SALARY_CREDIT into unknown account",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 11,
+        "type": "SALARY_CREDIT",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-999",
+        "amount": 50000,
+        "source": "ACME"
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_ACCOUNT"
+      }
+    },
+    {
+      "id": 59,
+      "group": "UNKNOWN_ACCOUNT",
+      "name": "INTERNAL transfer to unknown A- account",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 6,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "INTERNAL",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "A-404",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "UNKNOWN_ACCOUNT"
+      }
+    }
+  ]
+}
