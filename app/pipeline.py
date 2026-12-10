@@ -30,7 +30,30 @@ async def process_event(state: SessionState, event: dict[str, Any]) -> tuple[int
             state.ruleset = compiler.compile_ruleset(event["rules"])
         except compiler.CompilationError:
             return 422, {"error": "COMPILATION_FAILED"}  # takes its seq's turn; the old ruleset stays (RL 1.8)
-    return 200, responses.ack()  # ANALYST_VERDICT effects come with the verdict phase
+    if etype == "ANALYST_VERDICT":
+        apply_verdict(state, event)
+    return 200, responses.ack()
+
+
+def apply_verdict(state: SessionState, event: dict[str, Any]) -> None:
+    """ANALYST_VERDICT (PS 10.4). The answer is always the plain ACK; only state changes.
+
+    Money: only an OPEN hold (our stored decision for ref_seq was a final HOLD and nobody resolved it yet)
+    moves money. FRAUD releases the reservation, LEGIT captures it (an INTERNAL transfer then credits its payee).
+    Anything else - not a hold, already resolved, never processed, given up, still in the future, not a money
+    event - has no money effect, because there is no open hold for that seq.
+
+    Fraud flag: a FRAUD verdict on a processed TRANSFER makes its payee a confirmed fraudster, whatever we
+    decided about that transfer (declined, approved, held, even held and already captured). Repeats change nothing.
+    """
+    ref, verdict = event["ref_seq"], event["verdict"]
+    if verdict == "FRAUD":
+        ledger.release(state, ref)
+        target = state.events.get(ref)  # only events we actually processed are in `events`
+        if target is not None and target["type"] == "TRANSFER":
+            ledger.confirm_fraud_payee(state, target["counterparty"]["account_id"])
+    else:  # LEGIT
+        ledger.capture(state, ref)
 
 
 def process_money(state: SessionState, event: dict[str, Any]) -> dict[str, Any]:

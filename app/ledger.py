@@ -76,3 +76,14 @@ def is_frozen(state: SessionState, account_id: str) -> bool:
 
 def freeze(state: SessionState, account_id: str) -> None:
     state.frozen.add(account_id)  # for the rest of the night; there is no unfreeze
+
+
+# ---------------------------------------------------------------- confirmed fraudster payees (PS 10.4)
+
+def confirm_fraud_payee(state: SessionState, payee_account_id: str) -> None:
+    """Analysts said FRAUD on a transfer to this payee: it is a fraudster from now on. Idempotent."""
+    state.fraud_payees.add(payee_account_id)
+
+
+def is_confirmed_fraud(state: SessionState, payee_account_id: str) -> bool:
+    return payee_account_id in state.fraud_payees

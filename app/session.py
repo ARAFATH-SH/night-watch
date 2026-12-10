@@ -80,6 +80,7 @@ class SessionState:
     fraud_payees: set[str] = field(default_factory=set)  # counterparty.account_id confirmed by analysts
     holds_used: dict[str, int] = field(default_factory=dict)  # Dhaka hour key "YYYY-MM-DDTHH" -> final HOLDs
     history: list[dict[str, Any]] = field(default_factory=list)  # processed events, in seq order
+    events: dict[int, dict[str, Any]] = field(default_factory=dict)  # the same events by seq
     responses: dict[int, StoredResponse] = field(default_factory=dict)  # by seq
     next_seq: int = 1
     given_up: set[int] = field(default_factory=set)
@@ -116,6 +117,7 @@ class SessionState:
     def record(self, event: dict[str, Any]) -> None:
         """Append a processed (valid, non-duplicate) event to the history."""
         self.history.append(event)
+        self.events[event["seq"]] = event
 
 
 class PayloadMismatch(Exception):
