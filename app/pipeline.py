@@ -12,11 +12,14 @@ by the sequencer, because features read them.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from app import ledger, responses
 from app.rules import compiler, engine, features
 from app.session import SessionState
+
+log = logging.getLogger("night_watch.pipeline")
 
 ACK: dict[str, Any] = responses.ack()
 
@@ -28,7 +31,8 @@ async def process_event(state: SessionState, event: dict[str, Any]) -> tuple[int
     if etype == "RULES_UPDATE":
         try:
             state.ruleset = await compiler.compile_ruleset(event["rules"])
-        except compiler.CompilationError:
+        except compiler.CompilationError as e:
+            log.warning("RULES_UPDATE compile failed: session=%s seq=%s: %s", state.session_id, event["seq"], e)
             return 422, {"error": "COMPILATION_FAILED"}  # takes its seq's turn; the old ruleset stays (RL 1.8)
     if etype == "ANALYST_VERDICT":
         apply_verdict(state, event)

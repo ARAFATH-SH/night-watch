@@ -72,7 +72,8 @@ async def _start(st: SessionStore, event: dict[str, Any]) -> Result:
     ok = True
     try:
         ruleset = await compiler.compile_ruleset(event["config"]["rules"])
-    except compiler.CompilationError:
+    except compiler.CompilationError as e:
+        log.warning("SESSION_START compile failed: session=%s: %s", event["session_id"], e)
         ruleset, ok = None, False
     if st.get(event["session_id"]) is not None:  # a duplicate START won the race: answer it as a duplicate
         return await submit(st, st.get(event["session_id"]), event)
