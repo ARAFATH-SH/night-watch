@@ -1,7 +1,7 @@
 """English -> rule AST (RL section 1.7, 1.8).
 
 Outcome parts (decision, reason, freeze, stop) are parsed from the rule text by regex: deterministic and free.
-The CONDITION is compiled by the Anthropic API from the rule TEXT ONLY (never event data), with temperature 0,
+The CONDITION is compiled by an LLM (Groq / OpenRouter free tiers, or Anthropic) from the rule TEXT ONLY (never event data), temperature 0,
 validated strictly, and cached by sha256(text) in memory and in `.cache/rules.json` (so a restart or a repeated
 ruleset costs nothing and always gives the same rule). Any rule that cannot be compiled raises CompilationError
 for the whole ruleset (the caller answers 422 COMPILATION_FAILED, RL 1.8).
@@ -186,18 +186,91 @@ def user_message(text: str, want: list[str]) -> str:
 _client: Any = None
 _dropped_params: set[str] = set()
 
+# OpenAI-compatible providers with a free tier: (base url, key variable, default model)
+OPENAI_COMPATIBLE = {
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "meta-llama/llama-3.3-70b-instruct:free"),
+}
+
+
+def provider() -> str | None:
+    """LLM_PROVIDER (groq | openrouter | anthropic), else the first provider whose key is set."""
+    chosen = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    if chosen:
+        return chosen
+    for name, (_, key_var, _) in OPENAI_COMPATIBLE.items():
+        if os.environ.get(key_var):
+            return name
+    return "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else None
+
+
+def model_name() -> str:
+    p = provider()
+    default = OPENAI_COMPATIBLE[p][2] if p in OPENAI_COMPATIBLE else DEFAULT_MODEL
+    return os.environ.get("LLM_MODEL") or os.environ.get("ANTHROPIC_MODEL") or default
+
+
+def llm_configured() -> bool:
+    p = provider()
+    if p in OPENAI_COMPATIBLE:
+        return bool(os.environ.get(OPENAI_COMPATIBLE[p][1]))
+    return p == "anthropic" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+async def call_openai_compatible(p: str, text: str, want: list[str]) -> str:
+    """Groq / OpenRouter chat completions (free tiers). Only the rule text is sent."""
+    import httpx
+
+    base, key_var, _ = OPENAI_COMPATIBLE[p]
+    key = os.environ.get(key_var)
+    if not key:
+        raise CompilationError(f"{key_var} is not set")
+    body: dict[str, Any] = {
+        "model": model_name(), "temperature": 0, "max_tokens": MAX_TOKENS,
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": system_prompt()},
+                     {"role": "user", "content": user_message(text, want)}],
+    }
+    for k in _dropped_params:
+        body.pop(k, None)
+    global _client
+    if _client is None or not isinstance(_client, httpx.AsyncClient):
+        _client = httpx.AsyncClient(timeout=TOTAL_TIMEOUT_S)
+    for attempt in range(3):
+        r = await _client.post(f"{base}/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+        if r.status_code == 400 and "response_format" in body:  # model without JSON mode: the prompt asks for JSON anyway
+            body.pop("response_format")
+            _dropped_params.add("response_format")
+            continue
+        if r.status_code in (429, 500, 502, 503) and attempt < 2:  # free tiers rate-limit: one short wait
+            await asyncio.sleep(0.5)
+            continue
+        r.raise_for_status()
+        break
+    choice = r.json()["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise ValueError("answer truncated")
+    return choice["message"]["content"] or ""
+
 
 async def call_llm(text: str, want: list[str]) -> str:
-    """One Anthropic call for one rule text. Only the rule text is sent."""
+    """One model call for one rule text, on the configured provider."""
+    p = provider()
+    if p in OPENAI_COMPATIBLE:
+        return await call_openai_compatible(p, text, want)
+    return await call_anthropic(text, want)
+
+
+async def call_anthropic(text: str, want: list[str]) -> str:
     global _client
     import anthropic
 
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise CompilationError("ANTHROPIC_API_KEY is not set")
-    if _client is None:
+        raise CompilationError("no LLM configured: set GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY")
+    if _client is None or not isinstance(_client, anthropic.AsyncAnthropic):
         _client = anthropic.AsyncAnthropic(max_retries=0)
     kwargs: dict[str, Any] = dict(
-        model=os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL),
+        model=model_name(),
         max_tokens=MAX_TOKENS,
         temperature=0,
         output_config={"effort": "low"},

@@ -4,7 +4,7 @@
     .venv/bin/python scripts/compile_check.py --verbose  # also print every diff in full
 
 The outcome (decision, reason, freeze, stop) is checked always: it is parsed by regex, no API needed.
-The condition needs the Anthropic API (ANTHROPIC_API_KEY, model from ANTHROPIC_MODEL); without a key those
+The condition needs an LLM (GROQ_API_KEY or OPENROUTER_API_KEY or ANTHROPIC_API_KEY, optional LLM_PROVIDER / LLM_MODEL); without a key those
 checks are reported as SKIPPED. A fresh temporary cache is used, so every condition is really compiled.
 """
 from __future__ import annotations
@@ -122,11 +122,11 @@ def night0_cases():
 
 async def main() -> int:
     verbose = "--verbose" in sys.argv
-    have_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    have_key = compiler.llm_configured()
     compiler.CACHE_PATH = Path(tempfile.mkdtemp()) / "rules.json"
     compiler.clear_cache()
-    print(f"model: {os.environ.get('ANTHROPIC_MODEL', compiler.DEFAULT_MODEL)}   "
-          f"api key: {'set' if have_key else 'NOT SET (conditions are skipped)'}\n")
+    print(f"provider: {compiler.provider()}   model: {compiler.model_name()}   "
+          f"key: {'set' if have_key else 'NOT SET (conditions are skipped)'}\n")
     bad = skipped = total = 0
     for name, text, exp in night0_cases() + PARAPHRASES:
         total += 1

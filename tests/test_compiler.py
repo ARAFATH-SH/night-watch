@@ -234,7 +234,8 @@ async def test_empty_and_malformed_rulesets():
 
 async def test_no_api_key_means_compilation_failure(monkeypatch):
     monkeypatch.setattr(compiler, "llm", compiler.call_llm)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for v in ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER"):
+        monkeypatch.delenv(v, raising=False)
     with pytest.raises(compiler.CompilationError):
         await compiler.compile_ruleset(ruleset(("A", 1, True, TEXT)))
 
@@ -246,3 +247,29 @@ def test_prompt_renders_the_whole_keyword_table():
                "event.merchant.country", "account.balance"):
         assert f"- {kw} - " in p
     assert len([l for l in p.splitlines() if l.startswith("- ") and " - " in l]) >= 93
+
+
+async def test_groq_openrouter_call_shape_and_provider_choice(monkeypatch):
+    import httpx
+    for v in ("ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER", "LLM_MODEL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-or")
+    assert compiler.provider() == "openrouter" and compiler.llm_configured()
+    monkeypatch.setenv("GROQ_API_KEY", "k-groq")
+    assert compiler.provider() == "groq" and compiler.model_name() == "llama-3.3-70b-versatile"
+
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        seen.append((str(req.url), req.headers["authorization"], body))
+        if len(seen) == 1:
+            return httpx.Response(429)
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": GOOD}}]})
+    monkeypatch.setattr(compiler, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(compiler, "llm", compiler.call_llm)
+    got = await compiler.compile_text(TEXT)
+    assert got["when"] == leaf("event.amount", "gte", 5)
+    url, auth, body = seen[-1]
+    assert url == "https://api.groq.com/openai/v1/chat/completions" and auth == "Bearer k-groq"
+    assert body["temperature"] == 0 and TEXT in body["messages"][1]["content"] and len(seen) == 2  # one 429 retry
