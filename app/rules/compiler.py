@@ -32,6 +32,7 @@ log = logging.getLogger("nightwatch.compiler")
 TOTAL_TIMEOUT_S = config.get_float("COMPILE_TIMEOUT_S", 6.0)  # the whole ruleset; compile time counts toward the 8 s limit of the request
 MAX_NESTING = 5
 CACHE_PATH = Path(config.get("NIGHTWATCH_RULE_CACHE", ".cache/rules.json"))
+SEED_PATH = Path(__file__).with_name("seed_rules.json")
 
 
 class CompilationError(Exception):
@@ -216,6 +217,11 @@ def _load_disk() -> None:
     try:
         data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
         for k, v in data.items():
+            _memory.setdefault(k, v)
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:  # reference compilations shipped with the code (Night 0), so they never need a provider
+        for k, v in json.loads(SEED_PATH.read_text(encoding="utf-8")).items():
             _memory.setdefault(k, v)
     except (OSError, ValueError, AttributeError):
         pass
