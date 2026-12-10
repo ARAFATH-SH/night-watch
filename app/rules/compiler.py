@@ -13,7 +13,9 @@ import hashlib
 import json
 import logging
 import re
+import time
 import unicodedata
+from collections import deque
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -251,11 +253,14 @@ def _then_stop(parsed: dict[str, Any], from_llm: dict[str, Any]) -> tuple[dict[s
     return {"decision": decision, "reason": reason, "freeze": freeze and decision == "DECLINE"}, stop
 
 
+ATTEMPTS = 3  # model calls per rule text; the ruleset's TOTAL_TIMEOUT_S still bounds them all
+
+
 async def _compile_text(text: str) -> dict[str, Any]:
     parsed = parse_outcome(text)
     want = [p for p in ("decision", "reason", "stop") if p not in parsed]
     last: Exception | None = None
-    for _ in range(2):  # one retry on invalid JSON / schema errors
+    for attempt in range(ATTEMPTS):  # retry invalid answers AND provider errors (rate limit, outage, ...)
         try:
             answer = _extract_json(await llm(text, want))
             if not isinstance(answer, dict) or "when" not in answer:
@@ -268,7 +273,12 @@ async def _compile_text(text: str) -> dict[str, Any]:
             raise
         except (ValueError, TypeError, KeyError) as e:  # includes json.JSONDecodeError
             last = e
-    raise CompilationError(f"cannot compile rule text: {last}")
+            log.warning("attempt %d: invalid answer: %s", attempt + 1, e)
+        except Exception as e:  # every provider of the chain failed this time
+            last = e
+            log.warning("attempt %d: provider error: %s: %s", attempt + 1, type(e).__name__, e)
+            await asyncio.sleep(0.2 * (attempt + 1))
+    raise CompilationError(f"cannot compile rule text after {ATTEMPTS} attempts: {type(last).__name__}: {last}")
 
 
 async def compile_text(text: str) -> dict[str, Any]:
@@ -305,14 +315,36 @@ async def _compile_rule(r: dict[str, Any]) -> Rule:
         raise CompilationError(f"malformed rule {rid!r}")
     if not enabled:  # skipped completely: nothing to translate
         return Rule(rid, priority, False, AllOf(()), Then("APPROVE", "NONE"), False)
-    c = await compile_text(text)
+    try:
+        c = await compile_text(text)
+    except CompilationError as e:
+        raise CompilationError(f"rule {rid}: {e}") from e
+    except Exception as e:
+        raise CompilationError(f"rule {rid}: {type(e).__name__}: {e}") from e
     rule = Rule.from_dict({"id": rid, "priority": priority, "enabled": True, **c})
     log.info("compiled %s", json.dumps(rule.to_dict(), sort_keys=True, ensure_ascii=False))
     return rule
 
 
+recent_failures: deque[dict[str, Any]] = deque(maxlen=50)  # for GET /debug/compile; never affects a decision
+
+
 async def compile_ruleset(raw: dict[str, Any]) -> CompiledRuleset:
     """Compile every rule of a ruleset in parallel within TOTAL_TIMEOUT_S, or raise CompilationError."""
+    started = time.perf_counter()
+    try:
+        return await _compile_ruleset(raw)
+    except CompilationError as e:
+        recent_failures.append({
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "version": raw.get("version") if isinstance(raw, dict) else None,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000),
+            "reason": str(e)[:1000],
+        })
+        raise
+
+
+async def _compile_ruleset(raw: dict[str, Any]) -> CompiledRuleset:
     if not isinstance(raw, dict) or not isinstance(raw.get("rules"), list):
         raise CompilationError("malformed ruleset")
     base = default_only(raw)

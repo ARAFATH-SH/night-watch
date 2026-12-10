@@ -95,6 +95,18 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/debug/compile", summary="Rule compiler status and recent compile failures (diagnostics only)")
+async def debug_compile() -> dict[str, Any]:
+    from app.rules import llm as llm_layer
+    return {
+        "llm_chain": compiler.llm_description(),
+        "provider_timeout_s": llm_layer.provider_timeout(),
+        "total_timeout_s": compiler.TOTAL_TIMEOUT_S,
+        "cached_rule_texts": len(compiler._memory),
+        "recent_failures": list(reversed(compiler.recent_failures)),
+    }
+
+
 @app.post(
     "/decide",
     response_model=DecisionResponse,

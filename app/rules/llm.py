@@ -84,17 +84,24 @@ def describe() -> str:
 def build(name: str, primary: bool = False) -> BaseChatModel:
     """One LangChain chat model for a provider (temperature 0 where the provider accepts it)."""
     p, model, key = PROVIDERS[name], model_for(name, primary), config.get(PROVIDERS[name].key_var)
-    timeout = config.get_float("COMPILE_TIMEOUT_S", 6.0)
+    timeout = provider_timeout()
+    # max_retries=0: a failing provider hands over to the next one at once; the compiler retries the whole chain.
     if name == "groq":
         from langchain_groq import ChatGroq
         return ChatGroq(model=model, api_key=key, temperature=0, max_tokens=MAX_TOKENS, timeout=timeout,
-                        max_retries=1, model_kwargs={"response_format": {"type": "json_object"}})
+                        max_retries=0, model_kwargs={"response_format": {"type": "json_object"}})
     if name == "openrouter":
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=model, api_key=key, base_url=OPENROUTER_URL, temperature=0, max_tokens=MAX_TOKENS,
-                          timeout=timeout, max_retries=1)
+                          timeout=timeout, max_retries=0)
     from langchain_anthropic import ChatAnthropic  # newest Claude models reject a non-default temperature: not sent
-    return ChatAnthropic(model=model, api_key=key, max_tokens=MAX_TOKENS, timeout=timeout, max_retries=1)
+    return ChatAnthropic(model=model, api_key=key, max_tokens=MAX_TOKENS, timeout=timeout, max_retries=0)
+
+
+def provider_timeout() -> float:
+    """One provider's share of the compile budget, so a slow provider still leaves time for the next one."""
+    total = config.get_float("COMPILE_TIMEOUT_S", 6.0)
+    return max(2.0, total / max(1, len(chain_names())))
 
 
 _chain: Any = None

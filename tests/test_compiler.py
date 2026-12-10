@@ -126,7 +126,25 @@ async def test_retry_once_on_invalid_json_then_fail(monkeypatch):
     monkeypatch.setattr(compiler, "llm", fn)
     with pytest.raises(compiler.CompilationError):
         await compiler.compile_text(TEXT)
-    assert len(calls) == 2  # exactly one retry
+    assert len(calls) == compiler.ATTEMPTS
+
+
+async def test_provider_error_is_retried(monkeypatch):
+    def boom(text, want):
+        raise RuntimeError("429 rate limited")
+    fn, calls = counting(boom, GOOD)
+    monkeypatch.setattr(compiler, "llm", fn)
+    assert (await compiler.compile_text(TEXT))["when"] == leaf("event.amount", "gte", 5)
+    assert len(calls) == 2
+
+
+async def test_failure_reason_is_recorded(monkeypatch):
+    fn, _ = counting("nope")
+    monkeypatch.setattr(compiler, "llm", fn)
+    compiler.recent_failures.clear()
+    with pytest.raises(compiler.CompilationError):
+        await compiler.compile_ruleset(ruleset(("R-X", 1, True, TEXT)))
+    assert "rule R-X" in compiler.recent_failures[-1]["reason"]
 
 
 async def test_incomplete_outcome_is_an_error(monkeypatch):
