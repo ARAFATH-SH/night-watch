@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.rules import compiler
 from app.rules.model import CompiledRuleset
-from app.session import SessionStore, handle_event, payload_hash, store
+from app.sequencer import handle_event
+from app.session import SessionStore, payload_hash, store
 
 client = TestClient(app)
 TS = "2026-12-10T22:00:00+06:00"
@@ -26,7 +27,7 @@ def start_event(sid="S-1", balance=80000, decision="APPROVE", cap=2):
     }
 
 
-def end_event(sid="S-1", seq=7):
+def end_event(sid="S-1", seq=2):
     return {"session_id": sid, "seq": seq, "type": "SESSION_END", "ts": TS, "received_at": TS}
 
 
@@ -155,8 +156,8 @@ def test_same_seq_in_two_sessions_are_independent():
     post(start_event("S-A"))
     post(start_event("S-B"))
     post(end_event("S-A"))
-    assert 7 in store.get("S-A").responses and 7 not in store.get("S-B").responses
-    # S-B's seq 7 is a different event with no clash against S-A's stored seq 7
+    assert 2 in store.get("S-A").responses and 2 not in store.get("S-B").responses
+    # S-B's seq 2 is a different event with no clash against S-A's stored seq 2
     other = end_event("S-B")
     other["ts"] = "2026-12-10T23:59:00+06:00"
     assert post(other).status_code == 200

@@ -92,9 +92,9 @@ def test_valid_event_per_type(etype, started):
 
 
 def test_valid_transfer_variants(started):
-    for mod in [("memo", None), ("memo", DEL), ("counterparty.first_seen", "2026-11-30"),
-                ("rail", "INTERNAL"), ("extra_unknown_field", {"x": 1}), ("customer.extra", 5)]:
-        ev = mutate(make("TRANSFER"), *mod)
+    for n, mod in enumerate([("memo", None), ("memo", DEL), ("counterparty.first_seen", "2026-11-30"),
+                             ("rail", "INTERNAL"), ("extra_unknown_field", {"x": 1}), ("customer.extra", 5)]):
+        ev = mutate(make("TRANSFER", seq=2 + n), *mod)
         if mod == ("rail", "INTERNAL"):
             mutate(ev, "counterparty.account_id", "A-2")
         assert post(ev).status_code == 200, mod
@@ -333,10 +333,10 @@ def test_check_order_session_before_account():
 
 def test_invalid_event_changes_no_state_and_seq_can_be_resent(started):
     before = store.get(SID)
-    bad = mutate(make("TRANSFER", seq=5), "amount", -1)
+    bad = mutate(make("TRANSFER", seq=2), "amount", -1)
     assert post(bad).status_code == 400
     assert store.get(SID) is before
-    good = make("TRANSFER", seq=5)  # same seq, now valid: its turn was not taken
+    good = make("TRANSFER", seq=2)  # same seq, now valid: its turn was not taken
     assert post(good).status_code == 200
 
 
@@ -348,10 +348,9 @@ def test_invalid_session_start_leaves_session_unknown():
 
 
 def test_unknown_extra_fields_ignored_everywhere(started):
-    for n, etype in enumerate(sorted(BODIES)):
-        if etype == "SESSION_START":
-            continue
-        ev = make(etype, seq=10 + n)
+    types = [t for t in sorted(BODIES) if t != "SESSION_START"]
+    for n, etype in enumerate(types):
+        ev = make(etype, seq=2 + n)
         ev["surprise"] = {"a": [1, 2]}
         assert post(ev).status_code == 200, etype
 

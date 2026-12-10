@@ -1,5 +1,5 @@
 {
-  "about": "Manual test cases for the Night Watch API. Run them in order (id 1, 2, 3...): case 3 creates the night S-DEMO.",
+  "about": "Manual test cases for the Night Watch API. Run them in order (id 1, 2, 3...): case 3 creates the night S-DEMO. Events of a night are processed in seq order: sending a seq ahead of the expected one makes the request wait (up to 1.5 s) for the missing one.",
   "base_url_local": "http://localhost:8000",
   "endpoints": {
     "health": "GET /health",
@@ -361,7 +361,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 7,
+        "seq": 6,
         "type": "BENEFICIARY_ADD",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -398,7 +398,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -443,7 +443,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 8,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -490,7 +490,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 8,
+        "seq": 9,
         "type": "MFS_CASHOUT",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -526,7 +526,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 9,
+        "seq": 10,
         "type": "CARD_TXN",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -567,7 +567,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 10,
+        "seq": 11,
         "type": "BILL_PAY",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -602,7 +602,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 11,
+        "seq": 12,
         "type": "SALARY_CREDIT",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -637,7 +637,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 12,
+        "seq": 13,
         "type": "REMITTANCE_IN",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -672,11 +672,11 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 13,
+        "seq": 14,
         "type": "ANALYST_VERDICT",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
-        "ref_seq": 6,
+        "ref_seq": 7,
         "verdict": "FRAUD"
       },
       "expected_status": 200,
@@ -697,7 +697,7 @@
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 14,
+        "seq": 15,
         "type": "RULES_UPDATE",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -729,13 +729,132 @@
     },
     {
       "id": 20,
+      "group": "sequencing",
+      "name": "Duplicate of seq 2 (same payload) -> first answer again",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 2,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      }
+    },
+    {
+      "id": 21,
+      "group": "sequencing",
+      "name": "Seq 2 again with a different payload -> PAYLOAD_MISMATCH",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 2,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-999",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 409,
+      "expected_body": {
+        "error": "PAYLOAD_MISMATCH"
+      }
+    },
+    {
+      "id": 22,
+      "group": "sequencing",
+      "name": "Seq 17 while 16 is missing: waits ~1.5 s (gap timeout), then ACK",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 17,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 200,
+      "expected_body": {
+        "decision": "ACK",
+        "reason_codes": [
+          "NONE"
+        ],
+        "matched_rules": [],
+        "actions": []
+      },
+      "note": "The request hangs for about 1.5 seconds, then seq 16 is given up."
+    },
+    {
+      "id": 23,
+      "group": "sequencing",
+      "name": "Late copy of the given-up seq 16 -> STALE_SEQ",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 16,
+        "type": "SIM_SWAP",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        }
+      },
+      "expected_status": 409,
+      "expected_body": {
+        "error": "STALE_SEQ"
+      }
+    },
+    {
+      "id": 24,
       "group": "valid events",
       "name": "SESSION_END",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 15,
+        "seq": 18,
         "type": "SESSION_END",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00"
@@ -751,7 +870,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 25,
       "group": "MALFORMED_JSON",
       "name": "Not JSON at all",
       "method": "POST",
@@ -763,7 +882,7 @@
       }
     },
     {
-      "id": 22,
+      "id": 26,
       "group": "MALFORMED_JSON",
       "name": "JSON array, not an object",
       "method": "POST",
@@ -775,7 +894,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 27,
       "group": "MALFORMED_JSON",
       "name": "Truncated JSON",
       "method": "POST",
@@ -787,14 +906,14 @@
       }
     },
     {
-      "id": 24,
+      "id": 28,
       "group": "UNKNOWN_TYPE",
       "name": "type BOGUS",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "BOGUS",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -826,14 +945,14 @@
       }
     },
     {
-      "id": 25,
+      "id": 29,
       "group": "UNKNOWN_TYPE",
       "name": "type in lower case",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "transfer",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -865,14 +984,14 @@
       }
     },
     {
-      "id": 26,
+      "id": 30,
       "group": "MISSING_FIELD",
       "name": "TRANSFER without amount",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -886,150 +1005,6 @@
           "home_geo": "Rajshahi"
         },
         "account_id": "A-113",
-        "rail": "NPSB",
-        "device_id": "D-ff02",
-        "geo": "Dhaka",
-        "memo": "invest bonus",
-        "counterparty": {
-          "account_id": "X-771",
-          "bank": "Eastern Bank",
-          "name": "Rakib Traders",
-          "first_seen": null
-        }
-      },
-      "expected_status": 400,
-      "expected_body": {
-        "error": "MISSING_FIELD"
-      }
-    },
-    {
-      "id": 27,
-      "group": "MISSING_FIELD",
-      "name": "TRANSFER without rail",
-      "method": "POST",
-      "endpoint": "/decide",
-      "request_body": {
-        "session_id": "S-DEMO",
-        "seq": 6,
-        "type": "TRANSFER",
-        "ts": "2026-12-10T23:00:00+06:00",
-        "received_at": "2026-12-10T23:00:00+06:00",
-        "customer": {
-          "id": "C-113",
-          "segment": "SALARIED",
-          "age_band": "26-35",
-          "account_age_days": 1460,
-          "last_active_days": 1,
-          "avg_monthly_out": 30000,
-          "home_geo": "Rajshahi"
-        },
-        "account_id": "A-113",
-        "amount": 15000,
-        "device_id": "D-ff02",
-        "geo": "Dhaka",
-        "memo": "invest bonus",
-        "counterparty": {
-          "account_id": "X-771",
-          "bank": "Eastern Bank",
-          "name": "Rakib Traders",
-          "first_seen": null
-        }
-      },
-      "expected_status": 400,
-      "expected_body": {
-        "error": "MISSING_FIELD"
-      }
-    },
-    {
-      "id": 28,
-      "group": "MISSING_FIELD",
-      "name": "TRANSFER without device_id",
-      "method": "POST",
-      "endpoint": "/decide",
-      "request_body": {
-        "session_id": "S-DEMO",
-        "seq": 6,
-        "type": "TRANSFER",
-        "ts": "2026-12-10T23:00:00+06:00",
-        "received_at": "2026-12-10T23:00:00+06:00",
-        "customer": {
-          "id": "C-113",
-          "segment": "SALARIED",
-          "age_band": "26-35",
-          "account_age_days": 1460,
-          "last_active_days": 1,
-          "avg_monthly_out": 30000,
-          "home_geo": "Rajshahi"
-        },
-        "account_id": "A-113",
-        "amount": 15000,
-        "rail": "NPSB",
-        "geo": "Dhaka",
-        "memo": "invest bonus",
-        "counterparty": {
-          "account_id": "X-771",
-          "bank": "Eastern Bank",
-          "name": "Rakib Traders",
-          "first_seen": null
-        }
-      },
-      "expected_status": 400,
-      "expected_body": {
-        "error": "MISSING_FIELD"
-      }
-    },
-    {
-      "id": 29,
-      "group": "MISSING_FIELD",
-      "name": "TRANSFER without geo",
-      "method": "POST",
-      "endpoint": "/decide",
-      "request_body": {
-        "session_id": "S-DEMO",
-        "seq": 6,
-        "type": "TRANSFER",
-        "ts": "2026-12-10T23:00:00+06:00",
-        "received_at": "2026-12-10T23:00:00+06:00",
-        "customer": {
-          "id": "C-113",
-          "segment": "SALARIED",
-          "age_band": "26-35",
-          "account_age_days": 1460,
-          "last_active_days": 1,
-          "avg_monthly_out": 30000,
-          "home_geo": "Rajshahi"
-        },
-        "account_id": "A-113",
-        "amount": 15000,
-        "rail": "NPSB",
-        "device_id": "D-ff02",
-        "memo": "invest bonus",
-        "counterparty": {
-          "account_id": "X-771",
-          "bank": "Eastern Bank",
-          "name": "Rakib Traders",
-          "first_seen": null
-        }
-      },
-      "expected_status": 400,
-      "expected_body": {
-        "error": "MISSING_FIELD"
-      }
-    },
-    {
-      "id": 30,
-      "group": "MISSING_FIELD",
-      "name": "TRANSFER without customer",
-      "method": "POST",
-      "endpoint": "/decide",
-      "request_body": {
-        "session_id": "S-DEMO",
-        "seq": 6,
-        "type": "TRANSFER",
-        "ts": "2026-12-10T23:00:00+06:00",
-        "received_at": "2026-12-10T23:00:00+06:00",
-        "account_id": "A-113",
-        "amount": 15000,
         "rail": "NPSB",
         "device_id": "D-ff02",
         "geo": "Dhaka",
@@ -1049,12 +1024,156 @@
     {
       "id": 31,
       "group": "MISSING_FIELD",
+      "name": "TRANSFER without rail",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 7,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 32,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without device_id",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 7,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 33,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without geo",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 7,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "customer": {
+          "id": "C-113",
+          "segment": "SALARIED",
+          "age_band": "26-35",
+          "account_age_days": 1460,
+          "last_active_days": 1,
+          "avg_monthly_out": 30000,
+          "home_geo": "Rajshahi"
+        },
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 34,
+      "group": "MISSING_FIELD",
+      "name": "TRANSFER without customer",
+      "method": "POST",
+      "endpoint": "/decide",
+      "request_body": {
+        "session_id": "S-DEMO",
+        "seq": 7,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T23:00:00+06:00",
+        "received_at": "2026-12-10T23:00:00+06:00",
+        "account_id": "A-113",
+        "amount": 15000,
+        "rail": "NPSB",
+        "device_id": "D-ff02",
+        "geo": "Dhaka",
+        "memo": "invest bonus",
+        "counterparty": {
+          "account_id": "X-771",
+          "bank": "Eastern Bank",
+          "name": "Rakib Traders",
+          "first_seen": null
+        }
+      },
+      "expected_status": 400,
+      "expected_body": {
+        "error": "MISSING_FIELD"
+      }
+    },
+    {
+      "id": 35,
+      "group": "MISSING_FIELD",
       "name": "TRANSFER without counterparty",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1080,14 +1199,14 @@
       }
     },
     {
-      "id": 32,
+      "id": 36,
       "group": "MISSING_FIELD",
       "name": "TRANSFER without counterparty.first_seen",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1118,14 +1237,14 @@
       }
     },
     {
-      "id": 33,
+      "id": 37,
       "group": "MISSING_FIELD",
       "name": "TRANSFER without customer.segment",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1156,14 +1275,14 @@
       }
     },
     {
-      "id": 34,
+      "id": 38,
       "group": "MISSING_FIELD",
       "name": "amount is null",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1195,14 +1314,14 @@
       }
     },
     {
-      "id": 35,
+      "id": 39,
       "group": "MISSING_FIELD",
       "name": "ts missing",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "received_at": "2026-12-10T23:00:00+06:00",
         "customer": {
@@ -1233,7 +1352,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 40,
       "group": "MISSING_FIELD",
       "name": "LOGIN without success",
       "method": "POST",
@@ -1262,14 +1381,14 @@
       }
     },
     {
-      "id": 37,
+      "id": 41,
       "group": "INVALID_FIELD",
       "name": "negative amount",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1301,14 +1420,14 @@
       }
     },
     {
-      "id": 38,
+      "id": 42,
       "group": "INVALID_FIELD",
       "name": "zero amount",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1340,14 +1459,14 @@
       }
     },
     {
-      "id": 39,
+      "id": 43,
       "group": "INVALID_FIELD",
       "name": "decimal amount",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1379,14 +1498,14 @@
       }
     },
     {
-      "id": 40,
+      "id": 44,
       "group": "INVALID_FIELD",
       "name": "amount as string",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1418,14 +1537,14 @@
       }
     },
     {
-      "id": 41,
+      "id": 45,
       "group": "INVALID_FIELD",
       "name": "amount true (bool is not int)",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1457,14 +1576,14 @@
       }
     },
     {
-      "id": 42,
+      "id": 46,
       "group": "INVALID_FIELD",
       "name": "unknown rail SWIFT",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1496,7 +1615,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 47,
       "group": "INVALID_FIELD",
       "name": "seq 0",
       "method": "POST",
@@ -1535,7 +1654,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 48,
       "group": "INVALID_FIELD",
       "name": "seq as string",
       "method": "POST",
@@ -1574,14 +1693,14 @@
       }
     },
     {
-      "id": 45,
+      "id": 49,
       "group": "INVALID_FIELD",
       "name": "timestamp without +06:00",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:20:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1613,14 +1732,14 @@
       }
     },
     {
-      "id": 46,
+      "id": 50,
       "group": "INVALID_FIELD",
       "name": "timestamp in UTC (Z)",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:20:00Z",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1652,14 +1771,14 @@
       }
     },
     {
-      "id": 47,
+      "id": 51,
       "group": "INVALID_FIELD",
       "name": "month 13 in timestamp",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-13-10T23:20:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1691,14 +1810,14 @@
       }
     },
     {
-      "id": 48,
+      "id": 52,
       "group": "INVALID_FIELD",
       "name": "unknown segment",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1730,14 +1849,14 @@
       }
     },
     {
-      "id": 49,
+      "id": 53,
       "group": "INVALID_FIELD",
       "name": "unknown age_band",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1769,14 +1888,14 @@
       }
     },
     {
-      "id": 50,
+      "id": 54,
       "group": "INVALID_FIELD",
       "name": "first_seen in wrong date format",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1808,14 +1927,14 @@
       }
     },
     {
-      "id": 51,
+      "id": 55,
       "group": "INVALID_FIELD",
       "name": "counterparty is not an object",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1842,14 +1961,14 @@
       }
     },
     {
-      "id": 52,
+      "id": 56,
       "group": "INVALID_FIELD",
       "name": "memo is a number",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -1881,7 +2000,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 57,
       "group": "INVALID_FIELD",
       "name": "login success as 1 instead of true",
       "method": "POST",
@@ -1911,7 +2030,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 58,
       "group": "INVALID_FIELD",
       "name": "card entry_mode NFC",
       "method": "POST",
@@ -1947,7 +2066,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 59,
       "group": "INVALID_FIELD",
       "name": "verdict MAYBE",
       "method": "POST",
@@ -1967,14 +2086,14 @@
       }
     },
     {
-      "id": 56,
+      "id": 60,
       "group": "UNKNOWN_SESSION",
       "name": "Unknown session_id",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-NEVER-STARTED",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -2006,14 +2125,14 @@
       }
     },
     {
-      "id": 57,
+      "id": 61,
       "group": "UNKNOWN_ACCOUNT",
       "name": "TRANSFER from account not in config.accounts",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",
@@ -2045,7 +2164,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 62,
       "group": "UNKNOWN_ACCOUNT",
       "name": "SALARY_CREDIT into unknown account",
       "method": "POST",
@@ -2075,14 +2194,14 @@
       }
     },
     {
-      "id": 59,
+      "id": 63,
       "group": "UNKNOWN_ACCOUNT",
       "name": "INTERNAL transfer to unknown A- account",
       "method": "POST",
       "endpoint": "/decide",
       "request_body": {
         "session_id": "S-DEMO",
-        "seq": 6,
+        "seq": 7,
         "type": "TRANSFER",
         "ts": "2026-12-10T23:00:00+06:00",
         "received_at": "2026-12-10T23:00:00+06:00",

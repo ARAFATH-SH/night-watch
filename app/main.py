@@ -8,7 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
-from app.session import handle_event, store
+from app.sequencer import handle_event
+from app.session import store
 from app.validation import ValidationError, validate_event
 from app.schemas import (
     EVENT_MODELS, TRANSFER_EXAMPLE, DecisionResponse, ErrorResponse, HealthResponse,

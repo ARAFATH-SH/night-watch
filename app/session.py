@@ -18,8 +18,6 @@ from app.rules.model import CompiledRuleset
 
 IDLE_EVICTION_SECONDS = 30 * 60
 
-ACK: dict[str, Any] = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
-
 
 def payload_hash(event: dict[str, Any]) -> str:
     """Hash of the canonical payload. received_at is excluded: it is network noise that no rule uses,
@@ -79,6 +77,12 @@ class SessionState:
     next_seq: int = 1
     given_up: set[int] = field(default_factory=set)
     last_active: float = field(default_factory=time.monotonic)
+    # sequencer state (see app/sequencer.py)
+    pending: dict[int, Any] = field(default_factory=dict)  # seq -> Pending, waiting for its turn
+    skip_upto: int = 0  # missing seqs below this are given up as the drain reaches them
+    gap_seq: int = 0  # the missing seq that currently blocks the night ...
+    gap_started: float = 0.0  # ... and when it became the blocker (monotonic)
+    timer: Any = None  # asyncio.TimerHandle for the earliest give-up
 
     @property
     def accounts(self) -> frozenset[str]:
@@ -145,56 +149,18 @@ class SessionStore:
         """Drop sessions idle for more than max_idle seconds (never one whose lock is held)."""
         now = time.monotonic() if now is None else now
         gone = [sid for sid, s in self._sessions.items()
-                if now - s.last_active > max_idle and not self._locks[sid].locked()]
+                if now - s.last_active > max_idle and not s.pending and not self._locks[sid].locked()]
         for sid in gone:
             del self._sessions[sid]
             del self._locks[sid]
         return gone
 
     def clear(self) -> None:
+        for s in self._sessions.values():
+            if s.timer is not None:
+                s.timer.cancel()
         self._sessions.clear()
         self._locks.clear()
 
 
 store = SessionStore()
-
-
-# ------------------------------------------------------------------ event handling (session events)
-
-Result = tuple[int, dict[str, Any]]
-
-
-async def handle_event(st: SessionStore, event: dict[str, Any]) -> Result:
-    """Handle one validated event; returns (http status, body).
-
-    Only SESSION_START and SESSION_END are processed so far; every other type still gets the stub
-    ACK and is not stored (the sequencer and pipeline arrive in later phases).
-    """
-    sid, seq, etype = event["session_id"], event["seq"], event["type"]
-
-    if etype == "SESSION_START" and st.get(sid) is None:
-        state, ok = st.create(event)  # no await: atomic with the check above
-        async with st.lock(sid):
-            status, body = (200, dict(ACK)) if ok else (422, {"error": "COMPILATION_FAILED"})
-            state.store_response(event, status, body)
-            state.record(event)
-            state.next_seq = seq + 1
-            state.touch()
-        return status, body
-
-    state = st.get(sid)
-    assert state is not None  # validation guarantees the session exists
-    async with st.lock(sid):
-        state.touch()
-        try:
-            stored = state.lookup(seq, event)
-        except PayloadMismatch:
-            return 409, {"error": "PAYLOAD_MISMATCH"}
-        if stored is not None:  # duplicate: exactly the first answer, even a 422
-            return stored.status, stored.body
-        if etype == "SESSION_END":
-            body = dict(ACK)
-            state.store_response(event, 200, body)
-            state.record(event)
-            return 200, body
-        return 200, dict(ACK)  # stub until the sequencer/pipeline exist

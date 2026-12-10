@@ -39,7 +39,7 @@ def test_health_rejects_post():
 
 
 def test_decide_stub_with_example_event():
-    r = client.post("/decide", json=TRANSFER_EXAMPLE)
+    r = client.post("/decide", json={**TRANSFER_EXAMPLE, "seq": 2})
     assert r.status_code == 200
     assert r.json() == STUB
 
@@ -53,7 +53,8 @@ def test_decide_never_returns_fastapi_422(body):
 
 
 def test_decide_ignores_content_type():
-    r = client.post("/decide", content=json.dumps(TRANSFER_EXAMPLE), headers={"content-type": "text/plain"})
+    r = client.post("/decide", content=json.dumps({**TRANSFER_EXAMPLE, "seq": 2}),
+                    headers={"content-type": "text/plain"})
     assert r.status_code == 200
 
 
