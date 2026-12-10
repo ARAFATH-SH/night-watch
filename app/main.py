@@ -8,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
+from app.session import store
+from app.validation import ValidationError, validate_event
 from app.schemas import (
     EVENT_MODELS, TRANSFER_EXAMPLE, DecisionResponse, ErrorResponse, HealthResponse,
 )
@@ -62,7 +64,14 @@ async def health() -> dict[str, str]:
     },
 )
 async def decide(request: Request) -> JSONResponse:
-    await request.body()  # raw body: validation (app/validation.py) will take over from here
+    raw = await request.body()  # raw body: we own every error code
+    try:
+        event = validate_event(raw, store)
+    except ValidationError as exc:
+        status = 409 if exc.code in ("PAYLOAD_MISMATCH", "STALE_SEQ") else 400
+        return JSONResponse({"error": exc.code}, status_code=status)
+    if event["type"] == "SESSION_START":  # the only state change so far; sequencer/pipeline come later
+        store.start(event["session_id"], event["config"])
     return JSONResponse(STUB_RESPONSE)
 
 

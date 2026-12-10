@@ -6,7 +6,25 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.schemas import EVENT_MODELS, TRANSFER_EXAMPLE
 
+from app.session import store
+
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def night():
+    """Session S-014 of the PS 7.8 example, with its account A-113."""
+    store.clear()
+    start = {"session_id": "S-014", "seq": 1, "type": "SESSION_START",
+             "ts": "2026-12-10T22:00:00+06:00", "received_at": "2026-12-10T22:00:00+06:00",
+             "config": {"night_start": "2026-12-10T22:00:00+06:00", "night_end": "2026-12-11T06:00:00+06:00",
+                        "hold_capacity_per_hour": 2, "gap_timeout_ms": 1500,
+                        "accounts": [{"account_id": "A-113", "customer_id": "C-113", "balance": 80000}],
+                        "rules": {"version": "R-1", "default": {"decision": "APPROVE", "reason": "NONE"},
+                                  "rules": []}}}
+    assert client.post("/decide", json=start).status_code == 200
+    yield
+    store.clear()
 STUB = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 
 

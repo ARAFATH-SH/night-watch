@@ -13,7 +13,8 @@ Segment = Literal["STUDENT", "SALARIED", "BUSINESS", "ELDERLY", "EXPAT_FAMILY", 
 AgeBand = Literal["18-25", "26-35", "36-45", "46-59", "60+"]
 Rail = Literal["NPSB", "BEFTN", "RTGS", "INTERNAL"]
 Decision = Literal["APPROVE", "HOLD", "DECLINE", "ACK"]
-Timestamp = Field(..., description="YYYY-MM-DDTHH:MM:SS+06:00", examples=["2026-12-10T23:20:00+06:00"])
+TS_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+06:00$"
+Timestamp = Field(..., pattern=TS_PATTERN, description="YYYY-MM-DDTHH:MM:SS+06:00", examples=["2026-12-10T23:20:00+06:00"])
 
 
 class _Base(BaseModel):
@@ -24,9 +25,9 @@ class Customer(_Base):
     id: str = Field(..., examples=["C-113"])
     segment: Segment
     age_band: AgeBand
-    account_age_days: int
-    last_active_days: int
-    avg_monthly_out: int = Field(..., description="Taka; can be 0")
+    account_age_days: int = Field(..., ge=0)
+    last_active_days: int = Field(..., ge=0)
+    avg_monthly_out: int = Field(..., ge=0, description="Taka; can be 0")
     home_geo: str
 
 
@@ -34,7 +35,7 @@ class Counterparty(_Base):
     account_id: str = Field(..., description="A-... at Byte City Bank or X-... elsewhere")
     bank: str
     name: str
-    first_seen: str | None = Field(..., description="YYYY-MM-DD or null; the key is required")
+    first_seen: str | None = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD or null; the key is required")
 
 
 class Beneficiary(_Base):
@@ -52,7 +53,7 @@ class Merchant(_Base):
 class AccountOpening(_Base):
     account_id: str
     customer_id: str
-    balance: int
+    balance: int = Field(..., ge=0)
 
 
 class Ruleset(_Base):
@@ -62,10 +63,10 @@ class Ruleset(_Base):
 
 
 class SessionConfig(_Base):
-    night_start: str
-    night_end: str
-    hold_capacity_per_hour: int
-    gap_timeout_ms: int
+    night_start: str = Timestamp
+    night_end: str = Timestamp
+    hold_capacity_per_hour: int = Field(..., ge=0)
+    gap_timeout_ms: int = Field(..., ge=0)
     accounts: list[AccountOpening]
     rules: Ruleset
 
@@ -93,7 +94,7 @@ class RulesUpdateEvent(Envelope):
 
 class AnalystVerdictEvent(Envelope):
     type: Literal["ANALYST_VERDICT"]
-    ref_seq: int
+    ref_seq: int = Field(..., ge=1)
     verdict: Literal["FRAUD", "LEGIT"]
 
 
