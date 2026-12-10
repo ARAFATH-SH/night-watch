@@ -30,6 +30,22 @@ export const SAMPLE_RULES = {
   ],
 };
 
+// Night 0's RULES_UPDATE (R-2): R-ATO-02 re-said, plus R-ATO-03 (2+ failed logins in 45 min and a SIM swap -> HOLD).
+export const SAMPLE_RULES_2 = {
+  version: "R-2",
+  default: { decision: "APPROVE", reason: "NONE" },
+  rules: [
+    {
+      id: "R-ATO-02", priority: 10, enabled: true,
+      text: "Decline it as an account takeover and freeze the account when three things come together: the customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don't check any further rules.",
+    },
+    {
+      id: "R-ATO-03", priority: 20, enabled: true,
+      text: "If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest.",
+    },
+  ],
+};
+
 export function template(type, sessionId, seq) {
   const ts = stamp(seq);
   const env = { session_id: sessionId, seq, type, ts, received_at: ts };
@@ -41,7 +57,7 @@ export function template(type, sessionId, seq) {
         accounts: [{ account_id: "A-113", customer_id: "C-113", balance: 80000 }, { account_id: "A-114", customer_id: "C-114", balance: 20000 }],
         rules: SAMPLE_RULES } };
     case "SESSION_END": return env;
-    case "RULES_UPDATE": return { ...env, rules: { ...SAMPLE_RULES, version: "R-2" } };
+    case "RULES_UPDATE": return { ...env, rules: SAMPLE_RULES_2 };
     case "TRANSFER":
       return { ...env, ...money, amount: 15000, rail: "NPSB", device_id: "D-ff02", geo: "Dhaka",
         counterparty: { account_id: "X-771", bank: "Eastern Bank", name: "Rakib Traders", first_seen: null }, memo: "invest bonus" };
