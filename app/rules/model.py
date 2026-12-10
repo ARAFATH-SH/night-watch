@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
+from app.rules import keywords
+
 DECISIONS = ("APPROVE", "HOLD", "DECLINE")
 REASONS = ("ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD_TESTING",
            "DORMANT_REACTIVATION", "NONE")
@@ -24,39 +26,12 @@ OPS = ("eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "i
 
 # ---------------------------------------------------------------- keyword table (RL section 2)
 
+# The sets are derived from app/rules/keywords.py (the keyword table with its meanings).
 # event.<path>: only the fields the table defines; any other path counts as missing.
-EVENT_FIELDS = frozenset({
-    "type", "amount", "account_id",
-    "customer.id", "customer.segment", "customer.age_band", "customer.account_age_days",
-    "customer.last_active_days", "customer.avg_monthly_out", "customer.home_geo",
-    "geo", "device_id", "rail", "memo",
-    "counterparty.account_id", "counterparty.bank", "counterparty.name", "counterparty.first_seen",
-    "agent_id", "card_id", "merchant.id", "merchant.category", "merchant.country", "entry_mode",
-    "biller_category", "source", "source_country", "success", "old_device_id", "new_device_id", "method",
-    "beneficiary.account_id", "beneficiary.bank", "beneficiary.name", "ref_seq", "verdict",
-})
-
-BUILTIN_FACTS = frozenset({
-    "account.balance", "txn.hour", "txn.geo_is_home", "txn.amount_pct_of_monthly_avg",
-    "counterparty.is_new", "counterparty.first_seen_days", "counterparty.confirmed_fraud",
-    "counterparty.mins_since_beneficiary_add",
-})
-
+EVENT_FIELDS = keywords.EVENT_FIELDS
+BUILTIN_FACTS = keywords.BUILTIN_FACTS
 # {N} keywords stand for one feature per listed window and no other.
-FEATURES = frozenset(
-    {f"f.{n}" for n in (
-        "agents_90m", "bills_20m", "card_30m", "card_cnt_5m", "card_count_10m", "card_max_120m",
-        "card_max_30m", "card_txn_15m", "cash_count_60m", "cash_max_45m", "cashouts_10m",
-        "cp_senders_30m", "cust_amt_60m", "dev_big_60m", "dev_fail_30m", "dev_people_60m",
-        "devices_60m", "failed_25m", "last_memo", "last_out_memo", "last_reset_method",
-        "mins_since_device_change", "mins_since_fail", "mins_since_login", "mins_since_out",
-        "mins_since_reset", "mins_since_sim_swap", "new_device", "out_cnt_60m", "out_new_sum_90m",
-        "out_sum_30m_inc", "payers_60m", "senders_15m", "senders_to_cp_60m", "small_card_10m",
-        "tr_max_60m")}
-    | {f"f.failed_logins_{n}m" for n in (20, 30, 45, 60)}
-    | {f"f.out_count_{n}m" for n in (10, 15, 20, 25, 30)}
-    | {f"f.out_sum_{n}m" for n in (15, 30, 60, 90)}
-)
+FEATURES = keywords.FEATURE_KEYWORDS
 
 NON_EVENT_KEYWORDS = BUILTIN_FACTS | FEATURES
 

@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app import pipeline
+from app.rules import compiler
 from app.session import PayloadMismatch, SessionState, SessionStore, encode, payload_hash
 
 log = logging.getLogger("night_watch.sequencer")
@@ -67,7 +68,15 @@ async def handle_event(st: SessionStore, event: dict[str, Any]) -> Result:
 
 
 async def _start(st: SessionStore, event: dict[str, Any]) -> Result:
-    state, ok = st.create(event)  # sync: no await between the existence check and the insert
+    # Compile first (counts toward the 8 s limit); the session is created with no await between check and insert.
+    ok = True
+    try:
+        ruleset = await compiler.compile_ruleset(event["config"]["rules"])
+    except compiler.CompilationError:
+        ruleset, ok = None, False
+    if st.get(event["session_id"]) is not None:  # a duplicate START won the race: answer it as a duplicate
+        return await submit(st, st.get(event["session_id"]), event)
+    state = st.create(event, ruleset)
     async with st.lock(event["session_id"]):
         status, body = (200, dict(pipeline.ACK)) if ok else (422, {"error": "COMPILATION_FAILED"})
         raw = state.store_response(event, status, body)

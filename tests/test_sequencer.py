@@ -265,7 +265,7 @@ async def test_422_rules_update_takes_its_turn_and_old_rules_stay(client, monkey
     update = {"session_id": "S-1", "seq": 2, "type": "RULES_UPDATE", "ts": TS, "received_at": TS,
               "rules": {**RULES, "version": "R-2"}}
 
-    def boom(raw):
+    async def boom(raw):
         raise compiler.CompilationError("no")
     monkeypatch.setattr(compiler, "compile_ruleset", boom)
     r = await client.post("/decide", json=update)

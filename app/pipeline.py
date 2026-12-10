@@ -27,7 +27,7 @@ async def process_event(state: SessionState, event: dict[str, Any]) -> tuple[int
         return 200, process_money(state, event)
     if etype == "RULES_UPDATE":
         try:
-            state.ruleset = compiler.compile_ruleset(event["rules"])
+            state.ruleset = await compiler.compile_ruleset(event["rules"])
         except compiler.CompilationError:
             return 422, {"error": "COMPILATION_FAILED"}  # takes its seq's turn; the old ruleset stays (RL 1.8)
     if etype == "ANALYST_VERDICT":

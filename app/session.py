@@ -136,26 +136,24 @@ class SessionStore:
         """The session's own lock: serialises its events, never blocks other sessions."""
         return self._locks[session_id]
 
-    def create(self, event: dict[str, Any]) -> tuple[SessionState, bool]:
-        """Create the session from a valid SESSION_START. Returns (state, compiled_ok).
+    def create(self, event: dict[str, Any], ruleset: Any = None) -> SessionState:
+        """Create the session from a valid SESSION_START and its already compiled ruleset.
 
-        On a compile failure the night still exists, with its config and accounts but no rules (RL 1.8).
-        Synchronous on purpose: no await between the existence check and the insert.
+        A failed compile passes ruleset=None: the night still exists, with its config and accounts but no
+        rules (RL 1.8). Synchronous on purpose: no await between the existence check and the insert.
         """
         sid = event["session_id"]
         self.evict_idle()
         cfg = SessionConfig.from_event(event["config"])
-        try:
-            ruleset, ok = compiler.compile_ruleset(cfg.rules), True
-        except compiler.CompilationError:
-            ruleset, ok = compiler.default_only(cfg.rules), False
+        if ruleset is None:
+            ruleset = compiler.default_only(cfg.rules)
         state = SessionState(
             session_id=sid, config=cfg, ruleset=ruleset,
             balances={a["account_id"]: a["balance"] for a in cfg.accounts},
         )
         self._sessions[sid] = state
         self._locks[sid] = asyncio.Lock()
-        return state, ok
+        return state
 
     def evict_idle(self, max_idle: float = IDLE_EVICTION_SECONDS, now: float | None = None) -> list[str]:
         """Drop sessions idle for more than max_idle seconds (never one whose lock is held)."""

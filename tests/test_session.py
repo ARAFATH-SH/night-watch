@@ -100,7 +100,7 @@ def test_payload_hash_ignores_key_order():
 # ---------------------------------------------------------------- compile failure (RL 1.8)
 
 def test_failed_session_start_is_422_night_exists_without_rules_and_duplicate_repeats(monkeypatch):
-    def boom(raw):
+    async def boom(raw):
         raise compiler.CompilationError("cannot")
     monkeypatch.setattr(compiler, "compile_ruleset", boom)
     r = post(start_event(decision="HOLD"))

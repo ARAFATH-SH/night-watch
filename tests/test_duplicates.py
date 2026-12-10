@@ -114,7 +114,7 @@ async def test_duplicate_session_start_replays_exact_bytes(client):
 async def test_422_duplicate_is_the_same_422_bytes(client, monkeypatch):
     await begin(client)
 
-    def boom(raw):
+    async def boom(raw):
         raise compiler.CompilationError("no")
     monkeypatch.setattr(compiler, "compile_ruleset", boom)
     first = await client.post("/decide", json=update(2))
